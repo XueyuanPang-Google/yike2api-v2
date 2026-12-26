@@ -1,0 +1,76 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Test Go core
+        run: go test ./...
+      - name: Build Go core
+        run: go build -o bin/yike2api.exe ./cmd/yike2api
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yike2api-core-win-x64
+          path: bin/yike2api.exe
+
+  windows:
+    runs-on: windows-latest
+    needs: core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Build Go core for sidecar
+        run: go build -o bin/yike2api.exe ./cmd/yike2api
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build WinUI 3 app
+        run: dotnet build apps/windows/Yike2Api.Windows/Yike2Api.Windows.csproj -c Release -p:Platform=x64 -r win-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yike2api-windows-x64
+          path: apps/windows/Yike2Api.Windows/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Build gomobile AAR
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          gomobile init
+          mkdir -p apps/android/app/libs
+          gomobile bind -target=android -androidapi 26 -o apps/android/app/libs/yike2api.aar ./mobile
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build Android debug APK
+        working-directory: apps/android
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yike2api-android-debug
+          path: apps/android/app/build/outputs/apk/debug/*.apk
