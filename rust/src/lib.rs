@@ -145,7 +145,7 @@ pub fn start(config_json: &str) -> Result<(), String> {
                     let _ = force_rx.changed().await;
                     tokio::time::sleep(Duration::from_secs(3)).await;
                 };
-                let server_fut = Box::pin(async move {
+                let mut server_fut = Box::pin(async move {
                     let _ = axum::serve(listener, app)
                         .with_graceful_shutdown(graceful)
                         .await;
