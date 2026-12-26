@@ -302,7 +302,7 @@ mod tests {
             r#"data:{"id":"chatcmpl-1","model":"m","created":123,"choices":[{"delta":{"role":"assistant","reasoning_content":"think"}}]}"#,
             r#"data:{"id":"chatcmpl-1","choices":[{"delta":{"content":"hel"}}]}"#,
             r#"data:{"id":"chatcmpl-1","choices":[{"delta":{"content":"lo"}}]}"#,
-            r#"data:{"id":"chatcmpl-1","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_","arguments":"{"a":"}}]}}]}"#,
+            r#"data:{"id":"chatcmpl-1","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_","arguments":"{\"a\":"}}]}}]}"#,
             r#"data:{"id":"chatcmpl-1","choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"time","arguments":"1}"}}]},"finish_reason":"tool_calls"}]}"#,
             r#"data:{"id":"chatcmpl-1","choices":[],"usage":{"prompt_tokens":1,"completion_tokens":2,"total_tokens":3}}"#,
             r#"data:[DONE]"#,
