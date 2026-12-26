@@ -27,8 +27,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust -> target
-      - name: Build Rust core DLL
-        run: cargo build --release --manifest-path rust/Cargo.toml --lib
+      - name: Build Rust core (DLL + CLI)
+        run: cargo build --release --manifest-path rust/Cargo.toml
       - name: Stage Rust DLL for the WinUI app
         shell: pwsh
         run: |
@@ -43,6 +43,10 @@ jobs:
         with:
           name: yike2api-windows-x64
           path: apps/windows/Yike2Api.Windows/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yike2api-rust-core-win-x64
+          path: rust/target/release/yike2api.exe
 
   android:
     runs-on: ubuntu-latest
