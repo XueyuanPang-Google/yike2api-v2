@@ -37,7 +37,10 @@ class GatewayService : Service() {
         }
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
         try {
-            Core.start(applicationContext)
+            val startError = Core.start(applicationContext)
+            if (startError.isNotEmpty()) {
+                throw IllegalStateException(startError)
+            }
             if (wakeLock == null) {
                 val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
                 wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "yike2api:gateway").apply {

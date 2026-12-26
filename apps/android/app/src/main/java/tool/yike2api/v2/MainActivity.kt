@@ -5,197 +5,169 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import android.view.Gravity
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.button.MaterialButton
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent {
-            YikeTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    GatewayScreen()
-                }
-            }
-        }
-    }
-}
+class MainActivity : AppCompatActivity() {
+    private lateinit var statusText: TextView
+    private lateinit var apiText: TextView
+    private lateinit var startButton: MaterialButton
+    private lateinit var stopButton: MaterialButton
+    private lateinit var loginButton: MaterialButton
+    private lateinit var qrImage: ImageView
+    private lateinit var loginStatus: TextView
+    private lateinit var accountsTitle: TextView
+    private lateinit var accountsContainer: LinearLayout
+    private lateinit var modelsTitle: TextView
+    private lateinit var modelsContainer: LinearLayout
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun GatewayScreen() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var statusText by remember { mutableStateOf("正在检查...") }
-    var accounts by remember { mutableStateOf<List<AccountRow>>(emptyList()) }
-    var models by remember { mutableStateOf<List<ModelRow>>(emptyList()) }
-    var login by remember { mutableStateOf<LoginInfo?>(null) }
-    var message by remember { mutableStateOf("") }
-    var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    val client = remember { ApiClient(Core.baseUrl(context), Core.apiKey(context)) }
+    private val client by lazy { ApiClient(Core.baseUrl(this), Core.apiKey(this)) }
+    private var login: LoginInfo? = null
+    private var models: List<ModelRow> = emptyList()
 
-    val notificationPermission = rememberLauncherForActivityResult(
+    private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
-    LaunchedEffect(Unit) {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        statusText = findViewById(R.id.statusText)
+        apiText = findViewById(R.id.apiText)
+        startButton = findViewById(R.id.startButton)
+        stopButton = findViewById(R.id.stopButton)
+        loginButton = findViewById(R.id.loginButton)
+        qrImage = findViewById(R.id.qrImage)
+        loginStatus = findViewById(R.id.loginStatus)
+        accountsTitle = findViewById(R.id.accountsTitle)
+        accountsContainer = findViewById(R.id.accountsContainer)
+        modelsTitle = findViewById(R.id.modelsTitle)
+        modelsContainer = findViewById(R.id.modelsContainer)
+        apiText.text = "API: ${Core.baseUrl(this)}/v1"
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-    }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            try {
-                val s = withContext(Dispatchers.IO) { client.status() }
-                statusText = "核心运行中 · v${s.optString("version")} · 账号 ${s.optInt("accountCount")}"
-                accounts = withContext(Dispatchers.IO) { client.accounts() }
-                if (models.isEmpty()) {
-                    models = withContext(Dispatchers.IO) { client.models() }
+        startButton.setOnClickListener {
+            GatewayService.start(this)
+            loginStatus.text = "正在启动前台服务..."
+        }
+        stopButton.setOnClickListener {
+            GatewayService.stop(this)
+            statusText.text = "已停止"
+            accountsContainer.removeAllViews()
+            modelsContainer.removeAllViews()
+        }
+        loginButton.setOnClickListener {
+            lifecycleScope.launch {
+                try {
+                    val info = withContext(Dispatchers.IO) { client.startLogin() }
+                    login = info
+                    loginStatus.text = info.message
+                    qrImage.setImageBitmap(withContext(Dispatchers.Default) { makeQr(info.qrData) })
+                } catch (e: Exception) {
+                    loginStatus.text = "获取二维码失败：${e.message}"
                 }
-                login?.let { info ->
-                    val next = withContext(Dispatchers.IO) { client.pollLogin(info.id) }
-                    login = next
-                    when (next.status) {
-                        "success" -> {
-                            qrBitmap = null
-                            message = "登录成功"
-                            models = withContext(Dispatchers.IO) { client.models() }
-                        }
-                        "expired", "error", "cancelled" -> {
-                            qrBitmap = null
-                            message = next.message
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-                statusText = "核心未运行"
             }
-            delay(2000)
+        }
+
+        lifecycleScope.launch {
+            while (isActive) {
+                refresh()
+                delay(2000)
+            }
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("yike2api") }) }) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(statusText, style = MaterialTheme.typography.bodyMedium)
-            Text("API: ${Core.baseUrl(context)}/v1", style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    GatewayService.start(context)
-                    message = "正在启动前台服务..."
-                }) { Text("启动网关") }
-                OutlinedButton(onClick = {
-                    GatewayService.stop(context)
-                    statusText = "已停止"
-                }) { Text("停止") }
+    private suspend fun refresh() {
+        try {
+            val s = withContext(Dispatchers.IO) { client.status() }
+            statusText.text = "Rust 核心运行中 · v${s.optString("version")} · 账号 ${s.optInt("accountCount")}"
+            val accounts = withContext(Dispatchers.IO) { client.accounts() }
+            renderAccounts(accounts)
+            if (models.isEmpty()) {
+                models = withContext(Dispatchers.IO) { client.models() }
+                renderModels(models)
             }
-            HorizontalDivider()
-            Text("登录", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = {
-                scope.launch {
-                    try {
-                        val info = withContext(Dispatchers.IO) { client.startLogin() }
-                        login = info
-                        message = info.message
-                        qrBitmap = withContext(Dispatchers.Default) { makeQr(info.qrData) }
-                    } catch (e: Exception) {
-                        message = "获取二维码失败：${e.message}"
+            login?.let { info ->
+                val next = withContext(Dispatchers.IO) { client.pollLogin(info.id) }
+                loginStatus.text = next.message
+                when (next.status) {
+                    "success" -> {
+                        login = null
+                        qrImage.setImageBitmap(null)
+                        loginStatus.text = "登录成功"
+                        models = withContext(Dispatchers.IO) { client.models() }
+                        renderModels(models)
                     }
-                }
-            }) { Text("获取登录二维码") }
-            qrBitmap?.let {
-                Image(
-                    bitmap = it.asImageBitmap(),
-                    contentDescription = "登录二维码",
-                    modifier = Modifier.size(240.dp).align(Alignment.CenterHorizontally),
-                )
-            }
-            if (message.isNotEmpty()) {
-                Text(message, style = MaterialTheme.typography.bodySmall)
-            }
-            HorizontalDivider()
-            Text("账号池（${accounts.size}）", style = MaterialTheme.typography.titleMedium)
-            accounts.forEach { account ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(account.title, style = MaterialTheme.typography.titleSmall)
-                        Text(account.subtitle, style = MaterialTheme.typography.bodySmall)
-                        Text("状态：${account.status}", style = MaterialTheme.typography.bodySmall)
+                    "expired", "error", "cancelled" -> {
+                        login = null
+                        qrImage.setImageBitmap(null)
                     }
                 }
             }
-            HorizontalDivider()
-            Text("可用模型（${models.size}）", style = MaterialTheme.typography.titleMedium)
-            models.forEach { model ->
-                Text(model.id, style = MaterialTheme.typography.bodySmall)
-            }
+        } catch (_: Exception) {
+            statusText.text = "核心未运行"
         }
     }
-}
 
-fun makeQr(text: String): Bitmap? {
-    if (text.isBlank()) return null
-    return try {
-        val size = 640
-        val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        for (x in 0 until size) {
-            for (y in 0 until size) {
-                bitmap.setPixel(x, y, if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+    private fun renderAccounts(accounts: List<AccountRow>) {
+        accountsTitle.text = "账号池（${accounts.size}）"
+        accountsContainer.removeAllViews()
+        for (account in accounts) {
+            val view = TextView(this).apply {
+                text = "${account.title}\n${account.subtitle}\n状态：${account.status}"
+                setPadding(0, 16, 0, 16)
+                textSize = 13f
             }
+            accountsContainer.addView(view)
         }
-        bitmap
-    } catch (_: Exception) {
-        null
+    }
+
+    private fun renderModels(list: List<ModelRow>) {
+        modelsTitle.text = "可用模型（${list.size}）"
+        modelsContainer.removeAllViews()
+        for (model in list) {
+            val view = TextView(this).apply {
+                text = model.id
+                setPadding(0, 6, 0, 6)
+                textSize = 12f
+            }
+            modelsContainer.addView(view)
+        }
+    }
+
+    private fun makeQr(text: String): Bitmap? {
+        if (text.isBlank()) return null
+        return try {
+            val size = 640
+            val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            for (x in 0 until size) {
+                for (y in 0 until size) {
+                    bitmap.setPixel(x, y, if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                }
+            }
+            bitmap
+        } catch (_: Exception) {
+            null
+        }
     }
 }

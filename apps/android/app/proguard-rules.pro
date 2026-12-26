@@ -1,0 +1,1 @@
+-keep class tool.yike2api.v2.NativeGateway { *; }

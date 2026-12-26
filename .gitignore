@@ -2,12 +2,15 @@ bin/
 data/
 dist/
 *.exe
+*.dll
+*.so
 *.test
 *.out
 .cache/
+rust/target/
 apps/windows/**/bin/
 apps/windows/**/obj/
 apps/android/.gradle/
 apps/android/**/build/
 apps/android/local.properties
-apps/android/app/libs/*.aar
+apps/android/app/src/main/jniLibs/

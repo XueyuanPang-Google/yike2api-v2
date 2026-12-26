@@ -3,7 +3,6 @@ package tool.yike2api.v2
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
-import mobile.Mobile
 
 object Core {
     private const val PREFS = "gateway"
@@ -33,22 +32,23 @@ object Core {
         .toString()
 
     @Synchronized
-    fun start(context: Context = appContext) {
-        if (started) return
+    fun start(context: Context = appContext): String {
+        if (started) return ""
         dataDir(context).mkdirs()
-        Mobile.start(configJson(context))
-        started = true
+        val error = NativeGateway.start(configJson(context))
+        if (error.isEmpty()) started = true
+        return error
     }
 
     @Synchronized
-    fun stop() {
-        if (!started) return
-        try {
-            Mobile.stop()
+    fun stop(): String {
+        if (!started) return ""
+        return try {
+            NativeGateway.stop()
         } finally {
             started = false
         }
     }
 
-    fun status(): String = Mobile.status()
+    fun status(): String = NativeGateway.status()
 }

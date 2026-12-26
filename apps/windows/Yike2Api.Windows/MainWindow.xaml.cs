@@ -1,4 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -11,13 +14,15 @@ namespace Yike2Api.Windows;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly CoreProcess _core = new();
-    private CoreClient? _client;
+    private const int Port = 8789;
+    private readonly CoreClient _client = new($"http://127.0.0.1:{Port}");
     private readonly DispatcherTimer _timer = new();
     private readonly ObservableCollection<AccountView> _accounts = [];
     private readonly ObservableCollection<ModelView> _models = [];
+    private readonly StringBuilder _log = new();
     private string _loginId = "";
     private bool _busy;
+    private byte[]? _qrPng;
 
     public MainWindow()
     {
@@ -30,7 +35,7 @@ public sealed partial class MainWindow : Window
         }
         catch
         {
-            // older Windows builds may not support Mica
+            // Mica is unavailable on older Windows builds.
         }
         AccountsList.ItemsSource = _accounts;
         ModelsList.ItemsSource = _models;
@@ -40,9 +45,37 @@ public sealed partial class MainWindow : Window
         Activated += async (_, _) => await RefreshAsync();
     }
 
-    private void EnsureClient()
+    private void AppendLog(string text)
     {
-        _client ??= new CoreClient(_core.BaseUrl);
+        _log.Insert(0, $"{DateTime.Now:HH:mm:ss} {text}{Environment.NewLine}");
+        if (_log.Length > 8000)
+        {
+            _log.Length = 8000;
+        }
+        LogsBox.Text = _log.ToString();
+    }
+
+    private static string BuildConfigJson() => JsonSerializer.Serialize(new
+    {
+        dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "yike2api", "data"),
+        host = "127.0.0.1",
+        port = Port,
+        apiKey = "",
+        moderationRetry = 2,
+    });
+
+    private static async Task<bool> IsHealthyAsync()
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(1.5) };
+            using var response = await http.GetAsync($"http://127.0.0.1:{Port}/health");
+            return response.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private async Task RefreshAsync(bool quiet = false)
@@ -54,21 +87,13 @@ public sealed partial class MainWindow : Window
         _busy = true;
         try
         {
-            EnsureClient();
-            var healthy = await _core.IsHealthyAsync();
-            if (!healthy)
-            {
-                StatusText.Text = "核心未运行";
-                LoginStatusText.Text = "";
-                LogsBox.Text = _core.ReadLogTail();
-                return;
-            }
-            var status = await _client!.GetStatusAsync();
+            var status = await _client.GetStatusAsync();
             if (status is null)
             {
+                StatusText.Text = "核心未运行";
                 return;
             }
-            StatusText.Text = $"核心运行中 · v{status.Version} · {status.BaseUrl} · 账号 {status.AccountCount}";
+            StatusText.Text = $"Rust 核心运行中 · v{status.Version} · {status.BaseUrl} · 账号 {status.AccountCount}";
             _accounts.Clear();
             foreach (var account in status.Accounts)
             {
@@ -81,8 +106,7 @@ public sealed partial class MainWindow : Window
             }
             if (_models.Count == 0)
             {
-                var models = await _client.GetModelsAsync();
-                foreach (var model in models)
+                foreach (var model in await _client.GetModelsAsync())
                 {
                     _models.Add(model);
                 }
@@ -91,16 +115,14 @@ public sealed partial class MainWindow : Window
             {
                 await PollLoginAsync();
             }
-            LogsBox.Text = _core.ReadLogTail();
         }
         catch (Exception ex)
         {
-            StatusText.Text = "核心未运行或不可达";
+            StatusText.Text = "核心未运行";
             if (!quiet)
             {
                 LoginStatusText.Text = ex.Message;
             }
-            LogsBox.Text = _core.ReadLogTail();
         }
         finally
         {
@@ -113,14 +135,24 @@ public sealed partial class MainWindow : Window
         try
         {
             StartButton.IsEnabled = false;
-            LoginStatusText.Text = "正在启动核心...";
-            await _core.StartAsync();
-            LoginStatusText.Text = "核心已就绪";
+            if (await IsHealthyAsync())
+            {
+                AppendLog("核心已在运行");
+                await RefreshAsync();
+                return;
+            }
+            var error = NativeCore.Start(BuildConfigJson());
+            if (!string.IsNullOrEmpty(error))
+            {
+                throw new InvalidOperationException(error);
+            }
+            AppendLog("Rust 核心已启动（进程内）");
             await RefreshAsync();
         }
         catch (Exception ex)
         {
             LoginStatusText.Text = "启动失败：" + ex.Message;
+            AppendLog("启动失败：" + ex.Message);
         }
         finally
         {
@@ -133,14 +165,18 @@ public sealed partial class MainWindow : Window
         try
         {
             StopButton.IsEnabled = false;
-            await _core.StopAsync();
-            _client = null;
+            var error = NativeCore.Stop();
+            if (!string.IsNullOrEmpty(error))
+            {
+                AppendLog("停止返回：" + error);
+            }
             _loginId = "";
             _accounts.Clear();
             _models.Clear();
             QrImage.Source = null;
             LoginStatusText.Text = "";
-            await RefreshAsync();
+            StatusText.Text = "核心已停止";
+            AppendLog("Rust 核心已停止");
         }
         finally
         {
@@ -158,13 +194,12 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            EnsureClient();
-            if (!await _core.IsHealthyAsync())
+            if (!await IsHealthyAsync())
             {
                 LoginStatusText.Text = "请先启动核心";
                 return;
             }
-            var view = await _client!.StartLoginAsync();
+            var view = await _client.StartLoginAsync();
             if (view is null || string.IsNullOrEmpty(view.Id))
             {
                 LoginStatusText.Text = "创建登录会话失败";
@@ -182,7 +217,7 @@ public sealed partial class MainWindow : Window
 
     private async Task PollLoginAsync()
     {
-        if (string.IsNullOrEmpty(_loginId) || _client is null)
+        if (string.IsNullOrEmpty(_loginId))
         {
             return;
         }
@@ -201,6 +236,7 @@ public sealed partial class MainWindow : Window
                 if (view.Status == "success")
                 {
                     QrImage.Source = null;
+                    AppendLog("扫码登录成功");
                 }
                 await RefreshAsync(quiet: true);
             }
@@ -221,8 +257,7 @@ public sealed partial class MainWindow : Window
         {
             using var generator = new QRCodeGenerator();
             using var data = generator.CreateQrCode(text, QRCodeGenerator.ECCLevel.M);
-            var png = new PngByteQRCode(data).GetGraphic(12);
-            _qrPng = png;
+            _qrPng = new PngByteQRCode(data).GetGraphic(12);
         });
         if (_qrPng is null)
         {
@@ -240,6 +275,4 @@ public sealed partial class MainWindow : Window
         await bitmap.SetSourceAsync(stream);
         QrImage.Source = bitmap;
     }
-
-    private byte[]? _qrPng;
 }

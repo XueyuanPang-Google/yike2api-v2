@@ -6,32 +6,34 @@ on:
   workflow_dispatch:
 
 jobs:
-  core:
-    runs-on: windows-latest
+  rust:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          go-version: stable
-      - name: Test Go core
-        run: go test ./...
-      - name: Build Go core
-        run: go build -o bin/yike2api.exe ./cmd/yike2api
-      - uses: actions/upload-artifact@v4
-        with:
-          name: yike2api-core-win-x64
-          path: bin/yike2api.exe
+          workspaces: rust -> target
+      - name: Test Rust core
+        run: cargo test --manifest-path rust/Cargo.toml
+      - name: Build Rust core (CLI + cdylib)
+        run: cargo build --release --manifest-path rust/Cargo.toml
 
   windows:
     runs-on: windows-latest
-    needs: core
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          go-version: stable
-      - name: Build Go core for sidecar
-        run: go build -o bin/yike2api.exe ./cmd/yike2api
+          workspaces: rust -> target
+      - name: Build Rust core DLL
+        run: cargo build --release --manifest-path rust/Cargo.toml --lib
+      - name: Stage Rust DLL for the WinUI app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force bin | Out-Null
+          Copy-Item rust/target/release/yike2api.dll bin/yike2api.dll
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -59,17 +61,20 @@ jobs:
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-      - uses: actions/setup-go@v5
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          go-version: stable
-      - name: Build gomobile AAR
-        run: |
-          go install golang.org/x/mobile/cmd/gomobile@latest
-          export PATH="$PATH:$(go env GOPATH)/bin"
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
-          gomobile init
-          mkdir -p apps/android/app/libs
-          gomobile bind -target=android -androidapi 26 -o apps/android/app/libs/yike2api.aar ./mobile
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+      - name: Build Rust core for Android (arm64-v8a)
+        working-directory: rust
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
+        run: cargo ndk -t arm64-v8a -o ../apps/android/app/src/main/jniLibs build --release --lib
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
