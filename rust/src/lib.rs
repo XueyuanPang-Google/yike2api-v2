@@ -145,8 +145,11 @@ pub fn start(config_json: &str) -> Result<(), String> {
                     let _ = force_rx.changed().await;
                     tokio::time::sleep(Duration::from_secs(3)).await;
                 };
-                let server_fut = axum::serve(listener, app).with_graceful_shutdown(graceful);
-                tokio::pin!(server_fut);
+                let server_fut = Box::pin(async move {
+                    let _ = axum::serve(listener, app)
+                        .with_graceful_shutdown(graceful)
+                        .await;
+                });
                 tokio::select! {
                     _ = &mut server_fut => {}
                     _ = force => {}
