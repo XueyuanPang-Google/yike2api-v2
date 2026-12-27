@@ -42,7 +42,11 @@ class GatewayViewModel(app: Application) : AndroidViewModel(app) {
         val current = _state.value
         try {
             val s = withContext(Dispatchers.IO) { client.status() }
-            val accounts = withContext(Dispatchers.IO) { client.accounts() }
+            val accounts = try {
+                withContext(Dispatchers.IO) { client.accounts() }
+            } catch (_: Exception) {
+                current.accounts
+            }
             var login = current.login
             var loginMessage = current.loginMessage
             var justLoggedIn = false
@@ -59,8 +63,15 @@ class GatewayViewModel(app: Application) : AndroidViewModel(app) {
                     else -> login = next
                 }
             }
-            val models = if (current.models.isEmpty() || justLoggedIn) {
-                withContext(Dispatchers.IO) { client.models() }
+            // /api/models returns 401 while the account pool is empty; never let that mark the gateway as stopped.
+            val models = if ((current.models.isEmpty() || justLoggedIn) && accounts.isNotEmpty()) {
+                try {
+                    withContext(Dispatchers.IO) { client.models() }
+                } catch (_: Exception) {
+                    current.models
+                }
+            } else if (accounts.isEmpty()) {
+                emptyList()
             } else {
                 current.models
             }
