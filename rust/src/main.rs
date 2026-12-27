@@ -14,7 +14,7 @@ fn usage() {
     println!(
         "yike2api-v2 - 希沃一刻 OpenAI 兼容网关\n\n\
 用法:\n  yike2api serve              启动网关（默认 http://127.0.0.1:{p}）\n  yike2api login              终端扫码登录希沃账号\n  yike2api status             查看登录状态\n  yike2api models             列出可用模型\n  yike2api token <token>      手动保存 token\n  yike2api logout             清除本地账号池\n\n\
-环境变量:\n  YIKE_DATA_DIR=...           数据目录（默认 ./data）\n  HOST=127.0.0.1              监听地址\n  PORT={p}                     监听端口\n  YIKE_API_KEY=sk-xxx         /v1/* 的本地 Bearer 鉴权\n  YIKE_MODEL=xxx              默认模型\n  YIKE_UPSTREAM=...           覆盖上游地址\n  YIKE_MODERATION_RETRY=2     安全拒答自动重试次数（0 关闭）\n",
+环境变量:\n  YIKE_DATA_DIR=...           数据目录（默认 ./data）\n  HOST=127.0.0.1              监听地址\n  PORT={p}                     监听端口\n  YIKE_API_KEY=sk-xxx         /v1/* 的本地 Bearer 鉴权（单 Key）\n  YIKE_API_KEYS=sk-a,sk-b     多 Key 鉴权，任一匹配即通过\n  YIKE_MODEL=xxx              默认模型\n  YIKE_UPSTREAM=...           覆盖上游地址\n  YIKE_MODERATION_RETRY=2     安全拒答自动重试次数（0 关闭）\n",
         p = DEFAULT_PORT
     );
 }
@@ -60,8 +60,8 @@ fn open_store(cfg: &Config) -> Result<AccountStore, i32> {
 }
 
 fn cmd_serve(cfg: &Config) -> i32 {
-    if !cfg.is_local_host() && cfg.api_key.is_empty() {
-        eprintln!("拒绝启动：绑定到非本机地址时必须设置 YIKE_API_KEY，避免账号被局域网内其他人使用。");
+    if !cfg.is_local_host() && cfg.api_key.is_empty() && cfg.api_keys.is_empty() {
+        eprintln!("拒绝启动：绑定到非本机地址时必须设置 YIKE_API_KEY 或 YIKE_API_KEYS，避免账号被局域网内其他人使用。");
         return 1;
     }
     let cfg_json = match serde_json::to_string(cfg) {

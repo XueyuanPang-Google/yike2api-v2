@@ -26,6 +26,26 @@ public sealed class ModelView
     public string Title => string.IsNullOrEmpty(Id) ? "" : Id;
 }
 
+public sealed class ApiKeyView
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Key { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+
+    [JsonIgnore]
+    public string MaskedKey => string.IsNullOrEmpty(Key) ? "" : Key.Length <= 14 ? Key : $"{Key[..10]}…{Key[^4..]}";
+
+    [JsonIgnore]
+    public string StatusLabel => Enabled ? "已启用" : "已停用";
+}
+
+public sealed class KeysFile
+{
+    public bool Enabled { get; set; } = true;
+    public List<ApiKeyView> Keys { get; set; } = [];
+}
+
 public sealed class AccountDto
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -60,6 +80,7 @@ public sealed class LoginView
     [JsonPropertyName("status")] public string Status { get; set; } = "";
     [JsonPropertyName("message")] public string Message { get; set; } = "";
     [JsonPropertyName("qrData")] public string QrData { get; set; } = "";
+    [JsonPropertyName("qrDataUrl")] public string QrDataUrl { get; set; } = "";
     [JsonPropertyName("expiresAt")] public long ExpiresAt { get; set; }
     [JsonPropertyName("error")] public string Error { get; set; } = "";
 }

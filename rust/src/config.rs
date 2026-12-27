@@ -26,6 +26,8 @@ pub struct Config {
     pub host: String,
     pub port: i32,
     pub api_key: String,
+    /// 额外启用的本地 API Key（多 sk 管理）。与 `api_key` 任一匹配即通过。
+    pub api_keys: Vec<String>,
     pub default_model: String,
     pub upstream_base: String,
     pub identity_origin: String,
@@ -42,6 +44,7 @@ impl Default for Config {
             host: DEFAULT_HOST.to_string(),
             port: DEFAULT_PORT,
             api_key: String::new(),
+            api_keys: Vec::new(),
             default_model: String::new(),
             upstream_base: DEFAULT_UPSTREAM_BASE.to_string(),
             identity_origin: DEFAULT_IDENTITY_ORIGIN.to_string(),
@@ -105,6 +108,13 @@ impl Config {
         if let Some(v) = env_non_empty("YIKE_API_KEY") {
             cfg.api_key = v;
         }
+        if let Some(v) = env_non_empty("YIKE_API_KEYS") {
+            cfg.api_keys = v
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+        }
         if let Some(v) = env_non_empty("YIKE_MODEL") {
             cfg.default_model = v;
         }
@@ -152,6 +162,27 @@ impl Config {
                 cfg.api_key = expect_string(v, "apiKey")?;
             }
         }
+        if let Some(v) = get_ci(&map, "apiKeys") {
+            if !v.is_null() {
+                let items = v
+                    .as_array()
+                    .ok_or_else(|| "配置字段 apiKeys 必须是字符串数组".to_string())?;
+                let mut keys = Vec::new();
+                for item in items {
+                    match item {
+                        Value::String(s) => {
+                            let trimmed = s.trim();
+                            if !trimmed.is_empty() {
+                                keys.push(trimmed.to_string());
+                            }
+                        }
+                        Value::Null => {}
+                        _ => return Err("配置字段 apiKeys 必须是字符串数组".to_string()),
+                    }
+                }
+                cfg.api_keys = keys;
+            }
+        }
         if let Some(v) = get_ci(&map, "defaultModel") {
             if !v.is_null() {
                 cfg.default_model = expect_string(v, "defaultModel")?;
@@ -192,6 +223,13 @@ impl Config {
 
     /// 空值回填默认值、端口兜底、审核重试次数限制在 0..=3。
     pub fn normalize(mut self) -> Self {
+        self.api_key = self.api_key.trim().to_string();
+        self.api_keys = self
+            .api_keys
+            .into_iter()
+            .map(|k| k.trim().to_string())
+            .filter(|k| !k.is_empty())
+            .collect();
         if self.data_dir.is_empty() {
             self.data_dir = "data".to_string();
         }
@@ -258,6 +296,8 @@ mod tests {
         assert_eq!(cfg.moderation_retry, 2);
         assert_eq!(cfg.addr(), "127.0.0.1:8789");
         assert!(cfg.is_local_host());
+        assert!(cfg.api_key.is_empty());
+        assert!(cfg.api_keys.is_empty());
     }
 
     #[test]
@@ -281,6 +321,21 @@ mod tests {
         assert!(Config::from_json("{").is_err());
         assert!(Config::from_json("[1,2]").is_err());
         assert!(Config::from_json("{\"port\":\"abc\"}").is_err());
+    }
+
+    #[test]
+    fn json_api_keys_accepts_string_array() {
+        let cfg = Config::from_json(
+            "{\"apiKey\":\" legacy-key \",\"apiKeys\":[\"sk-one\",\" sk-two \",\"\",null]}",
+        )
+        .unwrap();
+        assert_eq!(cfg.api_key, "legacy-key");
+        assert_eq!(cfg.api_keys, vec!["sk-one".to_string(), "sk-two".to_string()]);
+
+        assert!(Config::from_json("{\"apiKeys\":\"sk-one\"}").is_err());
+        assert!(Config::from_json("{\"apiKeys\":[123]}").is_err());
+        let cfg = Config::from_json("{\"apiKeys\":null}").unwrap();
+        assert!(cfg.api_keys.is_empty());
     }
 
     #[test]

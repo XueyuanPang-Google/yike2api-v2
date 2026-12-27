@@ -54,6 +54,25 @@ public sealed partial class ModelsPage : Page
         _vm?.SetModelFilter(sender.Text);
     }
 
+    private async void SyncModels_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        SyncModelsButton.IsEnabled = false;
+        SyncBar.IsOpen = true;
+        SyncBar.Title = "正在同步模型…";
+        SyncBar.Message = "正在向希沃上游刷新模型列表，请稍候。";
+        try
+        {
+            var message = await _vm.SyncModelsAsync(true);
+            SyncBar.Title = "模型同步";
+            SyncBar.Message = message;
+        }
+        finally
+        {
+            SyncModelsButton.IsEnabled = _vm.IsRunning;
+        }
+    }
+
     private void ModelsGrid_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not ModelView model) return;

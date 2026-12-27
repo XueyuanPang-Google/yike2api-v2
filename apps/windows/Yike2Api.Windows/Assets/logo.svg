@@ -1,20 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" role="img" aria-label="yike2api logo">
-  <title>yike2api logo</title>
-  <style>
-    .bg { fill: #EADDFF; }
-    .ring { stroke: #6750A4; }
-    .sector { fill: #7D5260; }
-    .dot { fill: #6750A4; }
-    @media (prefers-color-scheme: dark) {
-      .bg { fill: #4F378B; }
-      .ring { stroke: #D0BCFF; }
-      .sector { fill: #EFB8C8; }
-      .dot { fill: #D0BCFF; }
-    }
-  </style>
-  <rect class="bg" width="40" height="40" rx="11"/>
-  <circle cx="20" cy="20" r="9.6" fill="none" class="ring" stroke-width="2.4"/>
-  <path d="M20 20V10.4A9.6 9.6 0 0 1 29.6 20Z" class="sector"/>
-  <path d="M20 20l5.6 5.6" fill="none" class="ring" stroke-width="2.4" stroke-linecap="round"/>
-  <circle cx="20" cy="20" r="1.5" class="dot"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="yike2api icon">
+  <title>yike2api</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7C5CFF"/>
+      <stop offset="1" stop-color="#4A29D3"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="94" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M312 300 L512 512 L712 300"/>
+    <path d="M512 512 L512 770"/>
+  </g>
+  <g fill="#FFFFFF">
+    <circle cx="312" cy="300" r="86"/>
+    <circle cx="712" cy="300" r="86"/>
+    <circle cx="512" cy="770" r="86"/>
+  </g>
 </svg>

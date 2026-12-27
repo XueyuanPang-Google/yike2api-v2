@@ -135,6 +135,8 @@ public sealed partial class MainWindow : Window
             "overview" => typeof(OverviewPage),
             "accounts" => typeof(AccountsPage),
             "models" => typeof(ModelsPage),
+            "keys" => typeof(KeysPage),
+            "about" => typeof(AboutPage),
             "settings" => typeof(SettingsPage),
             _ => null,
         };

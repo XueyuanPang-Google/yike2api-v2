@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.ApplicationModel.DataTransfer;
+using Yike2Api.Windows.Services;
 
 namespace Yike2Api.Windows;
 
@@ -70,6 +71,29 @@ public sealed partial class OverviewPage : Page
     private async void LoginStart_Click(object sender, RoutedEventArgs e)
     {
         if (_vm is not null) await _vm.StartLoginAsync();
+    }
+
+    private void CopyLoginLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm is null || !_vm.HasLoginUrl) return;
+        CopyText(_vm.LoginUrl);
+        ShowCopied("已复制登录链接", _vm.LoginUrl);
+    }
+
+    private void OpenWeChat_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm is null || !_vm.HasLoginUrl) return;
+        var url = _vm.LoginUrl;
+        try
+        {
+            var how = LoginLinkLauncher.Open(url);
+            if (how == "wechat") ShowCopied("已用微信打开登录链接", "请在微信中确认登录");
+            else ShowCopied("已用默认浏览器打开登录链接", "未找到微信 Windows 客户端，请在浏览器中使用「用微信打开」或复制链接");
+        }
+        catch (Exception ex)
+        {
+            ShowCopied("打开登录链接失败", ex.Message);
+        }
     }
 
     private void FilterBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)

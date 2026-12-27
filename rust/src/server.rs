@@ -86,6 +86,7 @@ impl AppState {
             "accountCount": account_count,
             "savedAt": saved_at,
             "apiKeyConfigured": !self.cfg.api_key.is_empty(),
+            "apiKeyCount": configured_api_keys(&self.cfg).len(),
             "baseUrl": format!("http://{}/v1", host_value),
             "defaultModel": default_model,
             "upstream": self.cfg.upstream_base,
@@ -151,7 +152,8 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 
 /// /v1/* 在 apiKey 非空时校验 Authorization: Bearer ... 或 x-api-key。
 fn authorized(state: &AppState, req: &Request) -> bool {
-    if state.cfg.api_key.is_empty() {
+    let keys = configured_api_keys(&state.cfg);
+    if keys.is_empty() {
         return true;
     }
     let mut key = String::new();
@@ -169,7 +171,16 @@ fn authorized(state: &AppState, req: &Request) -> bool {
             key = value.to_string();
         }
     }
-    constant_time_eq(key.as_bytes(), state.cfg.api_key.as_bytes())
+    keys.iter()
+        .any(|candidate| constant_time_eq(key.as_bytes(), candidate.as_bytes()))
+}
+
+/// 收集所有启用的本地 API Key：沿用单 `apiKey`，并合并多 sk 的 `apiKeys`。
+fn configured_api_keys(cfg: &Config) -> Vec<&str> {
+    std::iter::once(cfg.api_key.as_str())
+        .filter(|k| !k.is_empty())
+        .chain(cfg.api_keys.iter().map(String::as_str).filter(|k| !k.is_empty()))
+        .collect()
 }
 
 async fn cors_and_auth(
@@ -1052,6 +1063,64 @@ mod tests {
         assert!(!constant_time_eq(b"abc", b"abd"));
         assert!(!constant_time_eq(b"abc", b"ab"));
         assert!(constant_time_eq(b"", b""));
+    }
+
+    #[tokio::test]
+    async fn auth_accepts_multiple_api_keys() {
+        let mut cfg = Config::default();
+        cfg.data_dir = temp_dir("multi-key-auth");
+        cfg.api_keys = vec!["sk-one".to_string(), "sk-two".to_string()];
+        let store = Arc::new(AccountStore::open(&cfg.data_dir).unwrap());
+        let gw = spawn_gateway(cfg, store).await;
+        let client = reqwest::Client::new();
+
+        let payload: Value = client
+            .get(format!("{gw}/health"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(payload["apiKeyConfigured"], true);
+        assert_eq!(payload["apiKeyCount"], 2);
+
+        let resp = client
+            .post(format!("{gw}/v1/embeddings"))
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        let resp = client
+            .post(format!("{gw}/v1/embeddings"))
+            .header("Authorization", "Bearer sk-one")
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), reqwest::StatusCode::NOT_FOUND);
+        let body: Value = resp.json().await.unwrap();
+        assert_eq!(body["error"]["code"], "not_supported");
+
+        let resp = client
+            .post(format!("{gw}/v1/embeddings"))
+            .header("x-api-key", "sk-two")
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), reqwest::StatusCode::NOT_FOUND);
+
+        let resp = client
+            .post(format!("{gw}/v1/embeddings"))
+            .header("Authorization", "Bearer sk-three")
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), reqwest::StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]

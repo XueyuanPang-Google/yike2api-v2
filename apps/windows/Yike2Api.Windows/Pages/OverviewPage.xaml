@@ -334,7 +334,14 @@
                 <Border HorizontalAlignment="Center" Background="White" CornerRadius="12" Padding="12">
                     <Image Width="240" Height="240" Source="{Binding LoginQrImage}" Stretch="Uniform" />
                 </Border>
+                <Border HorizontalAlignment="Center" MaxWidth="360" Background="{ThemeResource ControlAltFillColorQuarternaryBrush}" CornerRadius="6" Padding="10,6">
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding LoginUrl}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                </Border>
                 <Button HorizontalAlignment="Center" Click="LoginStart_Click" Content="获取登录二维码" Style="{StaticResource AccentButtonStyle}" />
+                <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                    <Button AutomationProperties.AutomationId="OpenWeChatLoginButton" IsEnabled="{Binding HasLoginUrl}" Click="OpenWeChat_Click" Content="在微信中打开" />
+                    <Button AutomationProperties.AutomationId="CopyLoginLinkButton" IsEnabled="{Binding HasLoginUrl}" Click="CopyLoginLink_Click" Content="复制登录链接" />
+                </StackPanel>
             </StackPanel>
         </ContentDialog>
     </Grid>
