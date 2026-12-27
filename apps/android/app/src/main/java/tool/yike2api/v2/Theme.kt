@@ -1,7 +1,6 @@
 package tool.yike2api.v2
 
 import android.app.Activity
-import android.graphics.Typeface
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -19,28 +18,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.core.content.res.ResourcesCompat
+import androidx.compose.ui.text.font.FontWeight
 import androidx.core.view.WindowCompat
 import com.materialkolor.material3.dynamicColorScheme
 
 @Composable
-private fun rememberAppFontFamily(): FontFamily {
-    val context = LocalContext.current
-    return remember {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val base = ResourcesCompat.getFont(context, R.font.google_sans_flex_regular)
-                val fallback = ResourcesCompat.getFont(context, R.font.noto_sans_sc_regular)
-                if (base != null && fallback != null) {
-                    val typeface = Typeface.CustomFallbackBuilder(base).addCustomFallback(fallback).build()
-                    return@remember FontFamily(typeface)
-                }
-            }
-            FontFamily(Font(R.font.google_sans_flex_regular))
-        } catch (_: Exception) {
-            FontFamily(Font(R.font.google_sans_flex_regular))
-        }
-    }
+private fun rememberAppFontFamily(): FontFamily = remember {
+    // Google Sans Flex for Latin/digits; missing CJK glyphs fall back to system Noto Sans CJK/SC.
+    FontFamily(
+        Font(R.font.google_sans_flex_regular, weight = FontWeight.Normal),
+        Font(R.font.google_sans_flex_medium, weight = FontWeight.Medium),
+        Font(R.font.google_sans_flex_semibold, weight = FontWeight.SemiBold),
+        Font(R.font.google_sans_flex_bold, weight = FontWeight.Bold),
+    )
 }
 
 private fun Typography.withAppFont(family: FontFamily): Typography = Typography(
