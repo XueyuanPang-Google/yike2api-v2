@@ -31,7 +31,7 @@ yike2api 隐私政策
 • 网络与二维码：OkHttp（Apache-2.0）、ZXing Core（Apache-2.0）
 • 字体：Google Sans Flex、Noto Sans SC（SIL Open Font License 1.1）
 • 图标：Material Icons（Apache-2.0）
-• 厂商标志：LobeHub Icons（MIT），DeepSeek、Qwen、OpenAI、Google Gemini、Anthropic Claude、智谱、豆包、Kimi、xAI、MiniMax、Meta 等品牌标志与商标归各自所有者所有
+• 厂商标志：LobeHub Icons（MIT）与 Simple Icons（CC0）；DeepSeek、Qwen、腾讯混元、OpenAI、Google Gemini、Anthropic Claude、智谱、豆包、Coze、Kimi、xAI、MiniMax、Meta 等品牌标志与商标归各自所有者所有
 
 本项目为学习与协议研究用途，与希沃官方无关。
 """.trimIndent()

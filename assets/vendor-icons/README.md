@@ -16,3 +16,7 @@ LobeHub Icons is MIT licensed; all brand marks and trademarks belong to their re
 - meta-color.svg -> Meta
 
 Android PNGs in apps/android/app/src/main/res/drawable-nodpi are 144x144 transparent renders of these files.
+
+Additional sources:
+- hunyuan-color.svg -> 腾讯混元 (LobeHub Icons, MIT)
+- simple-coze.svg -> Coze / 扣子 (Simple Icons, CC0; rendered in brand color #4D53E8)

@@ -26,7 +26,9 @@ object ModelCatalog {
         return when {
             lower.startsWith("deepseek") || owner == "deepseek" ->
                 m("DeepSeek", "1M", "DeepSeek 通用对话模型，擅长推理与代码", 0xFF4D6BFE, R.drawable.ic_vendor_deepseek)
-            lower.contains("qwen") || lower.startsWith("hy3") || lower.contains("qianwen") || owner in setOf("qwen", "alibaba", "aliyun") ->
+            lower.startsWith("hy") || lower.contains("hunyuan") || owner in setOf("hunyuan", "tencent", "tencent-hunyuan") ->
+                m("腾讯混元", "1M", "混元 Hy 系列模型，支持多模态与长上下文", 0xFF0055E9, R.drawable.ic_vendor_hunyuan)
+            lower.contains("qwen") || lower.contains("qianwen") || owner in setOf("qwen", "alibaba", "aliyun") ->
                 m("通义千问", "128K", "通义千问模型，中文理解与通用问答", 0xFF615CED, R.drawable.ic_vendor_qwen)
             lower.startsWith("gpt") || lower.startsWith("o1") || lower.startsWith("o3") || lower.startsWith("o4") || lower.contains("chatgpt") || owner == "openai" ->
                 m("OpenAI", "128K", "OpenAI 通用模型，适合推理与工具调用", 0xFF10A37F, R.drawable.ic_vendor_openai)
@@ -38,6 +40,8 @@ object ModelCatalog {
                 m("智谱 AI", "128K", "GLM 系列模型，中文通用对话", 0xFF3859FF, R.drawable.ic_vendor_zhipu)
             lower.contains("doubao") || lower.startsWith("seed-") || owner in setOf("doubao", "volcengine", "bytedance") ->
                 m("豆包", "256K", "豆包大模型，通用对话与创作", 0xFF1664FF, R.drawable.ic_vendor_doubao)
+            lower.contains("coze") || owner == "coze" ->
+                m("扣子 Coze", "1M", "Coze 智能体模型，通用对话与工具调用", 0xFF4D53E8, R.drawable.ic_vendor_coze)
             lower.contains("kimi") || lower.contains("moonshot") || owner in setOf("kimi", "moonshot") ->
                 m("Kimi", "256K", "Kimi 长上下文模型", 0xFF303030, R.drawable.ic_vendor_kimi)
             lower.contains("grok") || owner in setOf("xai", "x-ai") ->
