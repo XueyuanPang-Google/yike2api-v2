@@ -66,7 +66,7 @@ class ApiClient(private val baseUrl: String, private val apiKey: String) {
             val id = o.optString("id")
             if (id.isEmpty()) continue
             val meta = ModelCatalog.info(id, o.optString("owned_by"))
-            out += ModelRow(id, meta.provider, meta.contextLength, meta.description, meta.color)
+            out += ModelRow(id, meta.provider, meta.contextLength, meta.description, meta.color, meta.logoRes)
         }
         return out
     }

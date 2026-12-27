@@ -120,6 +120,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -585,6 +586,31 @@ private fun StatusBadge(status: String) {
     }
 }
 
+/** Brand logo tile: real vendor artwork on a white rounded chip so both light and dark themes stay legible. */
+@Composable
+private fun VendorBadge(provider: String, logoRes: Int, fallbackColor: Long, size: Dp, corner: Dp) {
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier = Modifier.size(size).clip(shape).background(Color.White).border(1.dp, Color(0x14000000), shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (logoRes != 0) {
+            Image(
+                painter = painterResource(logoRes),
+                contentDescription = "$provider 厂商标志",
+                modifier = Modifier.size(size * 0.68f),
+            )
+        } else {
+            Icon(
+                Icons.Rounded.AutoAwesome,
+                contentDescription = "$provider 厂商标志",
+                tint = Color(fallbackColor),
+                modifier = Modifier.size(size * 0.52f),
+            )
+        }
+    }
+}
+
 @Composable
 private fun ModelsPage(models: List<ModelRow>, syncMessage: String, onSync: () -> Unit) {
     val context = LocalContext.current
@@ -635,9 +661,7 @@ private fun ModelsPage(models: List<ModelRow>, syncMessage: String, onSync: () -
             grouped.forEach { (provider, list) ->
                 item(key = "provider:$provider") {
                     Row(Modifier.padding(start = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(24.dp).clip(CircleShape).background(Color(list.first().providerColor)), contentAlignment = Alignment.Center) {
-                            Text(provider.take(1).uppercase(), style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                        }
+                        VendorBadge(provider, list.first().logoRes, list.first().providerColor, 24.dp, 8.dp)
                         Text(provider, style = MaterialTheme.typography.titleSmall)
                         Text(list.size.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -650,9 +674,7 @@ private fun ModelsPage(models: List<ModelRow>, syncMessage: String, onSync: () -
                         modifier = Modifier.fillMaxWidth().clickable { copyText(context, model.id, "已复制模型 ID") },
                     ) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color(model.providerColor)), contentAlignment = Alignment.Center) {
-                                Text(model.provider.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                            }
+                            VendorBadge(model.provider, model.logoRes, model.providerColor, 42.dp, 13.dp)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(model.id, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(model.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
