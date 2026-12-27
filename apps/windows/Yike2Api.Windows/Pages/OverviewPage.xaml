@@ -88,6 +88,7 @@
                         <StackPanel Margin="0,20,0,0" Orientation="Horizontal" Spacing="8">
                             <Button
                                 x:Name="PrimaryActionButton"
+                                AutomationProperties.AutomationId="PrimaryActionButton"
                                 Click="StartStop_Click"
                                 Content="{Binding PrimaryActionText}"
                                 IsEnabled="{Binding CanToggle}"
@@ -107,7 +108,7 @@
                         </StackPanel>
                         <StackPanel Margin="0,18,0,0" Orientation="Horizontal" Spacing="8">
                             <Border Background="{ThemeResource ControlAltFillColorQuarternaryBrush}" CornerRadius="12" Padding="10,4">
-                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{Binding StatusText}" />
+                                <TextBlock x:Name="StatusBadge" AutomationProperties.AutomationId="StatusBadge" Style="{StaticResource CaptionTextBlockStyle}" Text="{Binding StatusText}" />
                             </Border>
                             <Border Background="{ThemeResource ControlAltFillColorQuarternaryBrush}" CornerRadius="12" Padding="10,4">
                                 <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{Binding AccountSummary}" />

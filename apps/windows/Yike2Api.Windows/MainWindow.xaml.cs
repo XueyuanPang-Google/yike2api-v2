@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -19,9 +20,12 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Title = "yike2api";
+        ConfigureSettingsItem();
         try
         {
-            AppWindow.Resize(new SizeInt32(1280, 840));
+            // The CI runner's desktop is 1024x768, so the smoke test asks for a window that fits on screen.
+            var smoke = Environment.GetEnvironmentVariable("YIKE2API_SMOKE") == "1";
+            AppWindow.Resize(smoke ? new SizeInt32(1000, 700) : new SizeInt32(1280, 840));
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(titleBar);
             AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
@@ -97,8 +101,19 @@ public sealed partial class MainWindow : Window
         titleBar.IsPaneToggleButtonVisible = sender.PaneDisplayMode != NavigationViewPaneDisplayMode.Top;
     }
 
+    private void ConfigureSettingsItem()
+    {
+        if (NavigationViewControl.SettingsItem is NavigationViewItem item)
+        {
+            item.Content = "设置";
+            item.Icon = new FontIcon { Glyph = "\uE713" };
+            AutomationProperties.SetAutomationId(item, "NavSettings");
+        }
+    }
+
     private void OnNavigationViewControlLoaded(object sender, RoutedEventArgs e)
     {
+        ConfigureSettingsItem();
     }
 
     private void OnNavigationViewSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

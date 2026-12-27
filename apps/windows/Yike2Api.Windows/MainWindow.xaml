@@ -55,17 +55,17 @@
             Loaded="OnNavigationViewControlLoaded"
             SelectionChanged="OnNavigationViewSelectionChanged">
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="首页" Tag="overview">
+                <NavigationViewItem AutomationProperties.AutomationId="NavOverview" Content="首页" Tag="overview">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE80F;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="账号" Tag="accounts">
+                <NavigationViewItem AutomationProperties.AutomationId="NavAccounts" Content="账号" Tag="accounts">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE77B;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="模型" Tag="models">
+                <NavigationViewItem AutomationProperties.AutomationId="NavModels" Content="模型" Tag="models">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE8F1;" />
                     </NavigationViewItem.Icon>
