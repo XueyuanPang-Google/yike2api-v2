@@ -4,9 +4,19 @@ namespace Yike2Api.Windows;
 
 public sealed class AccountView
 {
+    public string Id { get; init; } = "";
     public string Title { get; init; } = "";
     public string Subtitle { get; init; } = "";
     public string Status { get; init; } = "";
+    public string Initial => string.IsNullOrEmpty(Title) ? "?" : Title[..1].ToUpperInvariant();
+    public string StatusLabel => Status switch
+    {
+        "ok" => "正常",
+        "limited" => "限流",
+        "invalid" => "已失效",
+        "disabled" => "已停用",
+        _ => string.IsNullOrEmpty(Status) ? "未知" : Status,
+    };
 }
 
 public sealed class ModelView
