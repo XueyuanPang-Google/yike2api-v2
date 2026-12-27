@@ -92,15 +92,17 @@
                                 Content="{Binding PrimaryActionText}"
                                 IsEnabled="{Binding CanToggle}"
                                 Style="{StaticResource AccentButtonStyle}" />
-                            <Button Click="LoginButton_Click" Content="扫码登录">
-                                <Button.Icon>
+                            <Button Click="LoginButton_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE8B0;" />
-                                </Button.Icon>
+                                    <TextBlock Text="扫码登录" />
+                                </StackPanel>
                             </Button>
-                            <Button Click="CopyApi_Click" Content="复制 API 地址">
-                                <Button.Icon>
+                            <Button Click="CopyApi_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE8C8;" />
-                                </Button.Icon>
+                                    <TextBlock Text="复制 API 地址" />
+                                </StackPanel>
                             </Button>
                         </StackPanel>
                         <StackPanel Margin="0,18,0,0" Orientation="Horizontal" Spacing="8">
