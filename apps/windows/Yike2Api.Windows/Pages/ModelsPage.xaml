@@ -16,7 +16,7 @@
             AutomationProperties.HeadingLevel="Level1"
             Style="{StaticResource TitleTextBlockStyle}"
             Text="模型" />
-        <Grid Grid.Row="1" Margin="36,12,36,12" ColumnSpacing="12">
+        <Grid Grid.Row="1" Margin="36,8,36,12" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />

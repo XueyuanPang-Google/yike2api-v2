@@ -9,102 +9,61 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <TextBlock
-            MaxWidth="1064"
-            Margin="36,24,36,0"
-            HorizontalAlignment="Left"
-            AutomationProperties.HeadingLevel="Level1"
-            Style="{StaticResource TitleTextBlockStyle}"
-            Text="API Key" />
-        <Grid Grid.Row="1" Margin="36,12,36,12" ColumnSpacing="16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Spacing="2">
-                <TextBlock Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="管理调用 /v1 接口的本地 sk- 密钥，启停或新建后自动重启网关生效。" TextWrapping="Wrap" />
-                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding ApiKeySummary}" />
+        <Grid Margin="36,24,36,0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <TextBlock VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource TitleTextBlockStyle}" Text="API Key" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="12">
+                <ToggleSwitch x:Name="KeyAuthSwitch" AutomationProperties.AutomationId="KeyAuthSwitch" AutomationProperties.Name="启用 API Key 鉴权" VerticalAlignment="Center" IsOn="{Binding KeyAuthEnabled, Mode=OneWay}" OffContent="鉴权关闭" OnContent="鉴权开启" Toggled="KeyAuthSwitch_Toggled" />
+                <Button AutomationProperties.AutomationId="NewKeyButton" Click="NewKey_Click" Style="{StaticResource AccentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE710;" />
+                        <TextBlock Text="新建 Key" />
+                    </StackPanel>
+                </Button>
             </StackPanel>
-            <ToggleSwitch
-                x:Name="KeyAuthSwitch"
-                Grid.Column="1"
-                AutomationProperties.AutomationId="KeyAuthSwitch"
-                VerticalAlignment="Center"
-                IsOn="{Binding KeyAuthEnabled, Mode=OneWay}"
-                OffContent="鉴权关闭"
-                OnContent="鉴权开启"
-                Toggled="KeyAuthSwitch_Toggled" />
-            <Button
-                Grid.Column="2"
-                AutomationProperties.AutomationId="NewKeyButton"
-                Click="NewKey_Click"
-                Style="{StaticResource AccentButtonStyle}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE710;" />
-                    <TextBlock Text="新建 Key" />
-                </StackPanel>
-            </Button>
         </Grid>
-        <StackPanel Grid.Row="2" Margin="36,0,36,0" Spacing="8">
+        <StackPanel Grid.Row="1" Margin="36,12,36,12" Spacing="2">
+            <TextBlock Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="管理调用 /v1 接口的本地 sk- 密钥；启停、新建或删除后自动重启网关生效。" TextWrapping="Wrap" />
+            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding ApiKeySummary}" />
+        </StackPanel>
+        <StackPanel Grid.Row="2" Margin="36,0,36,8" Spacing="8">
             <InfoBar x:Name="StatusBar" AutomationProperties.AutomationId="KeysStatusBar" IsClosable="True" IsOpen="False" Severity="Success" />
             <InfoBar IsClosable="False" IsOpen="{Binding HasKeyAuthWarning}" Message="任何能访问监听地址的客户端都可以直接调用 /v1，请仅在可信环境使用。" Severity="Warning" Title="当前没有生效的 API Key 鉴权" />
         </StackPanel>
-        <Grid Grid.Row="3" Margin="36,8,36,24">
-            <GridView
-                ItemsSource="{Binding ApiKeys}"
-                ItemContainerStyle="{StaticResource GridViewItemStyle}"
-                SelectionMode="None"
-                Visibility="{Binding HasApiKeys, Converter={StaticResource BoolToVisibility}}">
-                <GridView.ItemTemplate>
-                    <DataTemplate>
-                        <Grid
-                            Width="340" Height="112" Padding="12"
-                            Background="{ThemeResource ControlFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1" CornerRadius="{StaticResource OverlayCornerRadius}"
-                            ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Border Width="36" Height="36" VerticalAlignment="Top" CornerRadius="8" Background="{ThemeResource AccentFillColorDefaultBrush}">
-                                <FontIcon FontSize="16" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Glyph="&#xE8D7;" />
+        <ScrollViewer Grid.Row="3" Padding="36,0,36,24" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel MaxWidth="1064" Spacing="4">
+                <ItemsControl ItemsSource="{Binding ApiKeys}" Visibility="{Binding HasApiKeys, Converter={StaticResource BoolToVisibility}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,0,0,4" Style="{StaticResource SettingsCardStyle}">
+                                <Grid ColumnSpacing="16" MinHeight="68">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <Border Width="32" Height="32" VerticalAlignment="Center" CornerRadius="8" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                        <FontIcon FontSize="15" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Glyph="&#xE8D7;" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                        <TextBlock FontFamily="Consolas" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding MaskedKey}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
+                                        <ToggleSwitch AutomationProperties.Name="启用此密钥" Tag="{Binding Id}" IsOn="{Binding Enabled, Mode=OneWay}" OnContent="" OffContent="" Margin="0,0,8,0" VerticalAlignment="Center" Toggled="KeyEnabled_Toggled" />
+                                        <Button Padding="8" Background="Transparent" BorderThickness="0" Tag="{Binding Key}" Click="CopyKey_Click" ToolTipService.ToolTip="复制完整密钥"><FontIcon FontSize="14" Glyph="&#xE8C8;" /></Button>
+                                        <Button Padding="8" Background="Transparent" BorderThickness="0" Tag="{Binding Id}" Click="DeleteKey_Click" ToolTipService.ToolTip="删除密钥"><FontIcon FontSize="14" Glyph="&#xE74D;" /></Button>
+                                    </StackPanel>
+                                </Grid>
                             </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                <TextBlock FontFamily="Consolas" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding MaskedKey}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding StatusLabel}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal" Spacing="0">
-                                <CheckBox MinWidth="0" Padding="6" Tag="{Binding Id}" IsChecked="{Binding Enabled, Mode=OneWay}" Click="KeyEnabled_Click" ToolTipService.ToolTip="启用此密钥" />
-                                <Button Padding="6" Background="Transparent" BorderThickness="0" Tag="{Binding Key}" Click="CopyKey_Click" ToolTipService.ToolTip="复制完整密钥">
-                                    <FontIcon FontSize="14" Glyph="&#xE8C8;" />
-                                </Button>
-                                <Button Padding="6" Background="Transparent" BorderThickness="0" Tag="{Binding Id}" Click="DeleteKey_Click" ToolTipService.ToolTip="删除密钥">
-                                    <FontIcon FontSize="14" Glyph="&#xE74D;" />
-                                </Button>
-                            </StackPanel>
-                        </Grid>
-                    </DataTemplate>
-                </GridView.ItemTemplate>
-            </GridView>
-            <StackPanel
-                Margin="0,64,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Spacing="8"
-                Visibility="{Binding HasApiKeys, Converter={StaticResource InverseBoolToVisibility}}">
-                <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8D7;" />
-                <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="还没有 API Key" />
-                <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="点击右上角「新建 Key」生成一个 sk-yike- 开头的密钥" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Margin="0,56,0,0" HorizontalAlignment="Center" Spacing="8" Visibility="{Binding HasApiKeys, Converter={StaticResource InverseBoolToVisibility}}">
+                    <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8D7;" />
+                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="还没有 API Key" />
+                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="点击右上角「新建 Key」生成一个 sk-yike- 开头的密钥" />
+                </StackPanel>
             </StackPanel>
-        </Grid>
-        <ContentDialog
-            x:Name="NewKeyDialog"
-            Title="新建 API Key"
-            PrimaryButtonText="创建"
-            CloseButtonText="取消"
-            DefaultButton="Primary"
-            PrimaryButtonClick="NewKeyDialog_PrimaryButtonClick">
+        </ScrollViewer>
+
+        <ContentDialog x:Name="NewKeyDialog" Title="新建 API Key" PrimaryButtonText="创建" CloseButtonText="取消" DefaultButton="Primary" PrimaryButtonClick="NewKeyDialog_PrimaryButtonClick">
             <StackPanel MinWidth="360" Spacing="10">
                 <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="密钥名称" />
                 <TextBox x:Name="NewKeyNameBox" AutomationProperties.AutomationId="NewKeyNameBox" MaxLength="40" PlaceholderText="例如：DSH / 笔记本" />

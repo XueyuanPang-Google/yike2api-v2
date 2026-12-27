@@ -12,22 +12,19 @@
                     </LinearGradientBrush>
                     <SolidColorBrush x:Key="HeroForegroundBrush" Color="Black" />
                     <SolidColorBrush x:Key="HeroSecondaryBrush" Color="#99000000" />
-                    <ImageSource x:Key="HeroLogoImage">/Assets/logo.png</ImageSource>
-                    <ImageSource x:Key="SmallLogoImage">/Assets/logo.png</ImageSource>
+                    <x:Double x:Key="HeroImageOpacity">0.9</x:Double>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="HeroBackgroundBrush" Color="#020B20" />
                     <SolidColorBrush x:Key="HeroForegroundBrush" Color="White" />
                     <SolidColorBrush x:Key="HeroSecondaryBrush" Color="#B3FFFFFF" />
-                    <ImageSource x:Key="HeroLogoImage">/Assets/logo-dark.png</ImageSource>
-                    <ImageSource x:Key="SmallLogoImage">/Assets/logo-dark.png</ImageSource>
+                    <x:Double x:Key="HeroImageOpacity">0.8</x:Double>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
                     <SolidColorBrush x:Key="HeroBackgroundBrush" Color="Black" />
                     <SolidColorBrush x:Key="HeroForegroundBrush" Color="White" />
                     <SolidColorBrush x:Key="HeroSecondaryBrush" Color="White" />
-                    <ImageSource x:Key="HeroLogoImage">/Assets/logo-dark.png</ImageSource>
-                    <ImageSource x:Key="SmallLogoImage">/Assets/logo-dark.png</ImageSource>
+                    <x:Double x:Key="HeroImageOpacity">0</x:Double>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
@@ -44,34 +41,27 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Hero header, following WinUI Gallery's HomePageHeader: large title over a themed gradient. -->
-                <Grid Height="360" Background="{ThemeResource HeroBackgroundBrush}">
+                <!-- Hero: same structure as WinUI Gallery's HomePageHeader (400px, 36/48 title inset, themed art + gradient). -->
+                <Grid Height="400" Background="{ThemeResource HeroBackgroundBrush}">
                     <Image
-                        Source="{ThemeResource HeroLogoImage}"
-                        Width="360"
-                        Height="360"
-                        Margin="0,0,72,0"
-                        HorizontalAlignment="Right"
+                        Source="/Assets/hero-bg.png"
+                        Stretch="UniformToFill"
+                        HorizontalAlignment="Center"
                         VerticalAlignment="Center"
-                        Opacity="0.28"
+                        Opacity="{ThemeResource HeroImageOpacity}"
                         AutomationProperties.AccessibilityView="Raw" />
                     <StackPanel Margin="36,44,0,0" VerticalAlignment="Top">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Image Source="{ThemeResource SmallLogoImage}" Width="28" Height="28" />
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                Foreground="{ThemeResource HeroSecondaryBrush}"
-                                Style="{StaticResource BodyTextBlockStyle}"
-                                Text="本地 AI API 网关" />
-                            <Border
-                                VerticalAlignment="Center"
-                                Background="{ThemeResource ControlAltFillColorQuarternaryBrush}"
-                                CornerRadius="4"
-                                Padding="6,2">
-                                <TextBlock
-                                    FontSize="10"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Text="WinUI 3" />
+                            <Image Source="/Assets/logo.png" Width="22" Height="22" VerticalAlignment="Center" />
+                            <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource HeroSecondaryBrush}" Style="{StaticResource BodyTextBlockStyle}" Text="yike2api 0.4.0" />
+                            <Border Padding="5,1" VerticalAlignment="Center" Background="{ThemeResource ControlAltFillColorQuarternaryBrush}" CornerRadius="4">
+                                <TextBlock FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="WinUI 3" />
+                            </Border>
+                            <Border Padding="10,3" VerticalAlignment="Center" Background="{ThemeResource ControlAltFillColorQuarternaryBrush}" CornerRadius="12">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Ellipse Width="8" Height="8" Fill="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="StatusBadge" AutomationProperties.AutomationId="StatusBadge" Style="{StaticResource CaptionTextBlockStyle}" Text="{Binding StatusText}" />
+                                </StackPanel>
                             </Border>
                         </StackPanel>
                         <TextBlock
@@ -80,19 +70,9 @@
                             Foreground="{ThemeResource HeroForegroundBrush}"
                             Style="{StaticResource TitleLargeTextBlockStyle}"
                             Text="yike2api" />
-                        <TextBlock
-                            Margin="0,4,0,0"
-                            Foreground="{ThemeResource HeroSecondaryBrush}"
-                            Style="{StaticResource BodyTextBlockStyle}"
-                            Text="账号池 · 模型分发 · OpenAI 兼容接口" />
+                        <TextBlock Margin="0,2,0,0" Foreground="{ThemeResource HeroSecondaryBrush}" Style="{StaticResource BodyTextBlockStyle}" Text="本地 AI API 网关 · 账号池 · 模型分发" />
                         <StackPanel Margin="0,20,0,0" Orientation="Horizontal" Spacing="8">
-                            <Button
-                                x:Name="PrimaryActionButton"
-                                AutomationProperties.AutomationId="PrimaryActionButton"
-                                Click="StartStop_Click"
-                                Content="{Binding PrimaryActionText}"
-                                IsEnabled="{Binding CanToggle}"
-                                Style="{StaticResource AccentButtonStyle}" />
+                            <Button x:Name="PrimaryActionButton" AutomationProperties.AutomationId="PrimaryActionButton" Click="StartStop_Click" Content="{Binding PrimaryActionText}" IsEnabled="{Binding CanToggle}" Style="{StaticResource AccentButtonStyle}" />
                             <Button Click="LoginButton_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE8B0;" />
@@ -106,109 +86,74 @@
                                 </StackPanel>
                             </Button>
                         </StackPanel>
-                        <StackPanel Margin="0,18,0,0" Orientation="Horizontal" Spacing="8">
-                            <Border Background="{ThemeResource ControlAltFillColorQuarternaryBrush}" CornerRadius="12" Padding="10,4">
-                                <TextBlock x:Name="StatusBadge" AutomationProperties.AutomationId="StatusBadge" Style="{StaticResource CaptionTextBlockStyle}" Text="{Binding StatusText}" />
-                            </Border>
-                            <Border Background="{ThemeResource ControlAltFillColorQuarternaryBrush}" CornerRadius="12" Padding="10,4">
-                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{Binding AccountSummary}" />
-                            </Border>
-                            <Border Background="{ThemeResource ControlAltFillColorQuarternaryBrush}" CornerRadius="12" Padding="10,4">
-                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{Binding ModelSummary}" />
-                            </Border>
-                            <Border Background="{ThemeResource ControlAltFillColorQuarternaryBrush}" CornerRadius="12" Padding="10,4">
-                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{Binding VersionSummary}" />
-                            </Border>
-                        </StackPanel>
                     </StackPanel>
                 </Grid>
 
-                <!-- Tile row, matching WinUI Gallery's 232x172 Acrylic tiles. -->
-                <ScrollViewer Grid.Row="1" Margin="0,16,0,0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <InfoBar Grid.Row="1" Margin="36,16,36,0" Title="网关出错了" Message="{Binding ErrorMessage}" IsClosable="False" IsOpen="{Binding HasError}" Severity="Error" />
+
+                <!-- Tile row: 232x172 Acrylic tiles, matching Gallery's Tile control. -->
+                <ScrollViewer Grid.Row="2" Margin="0,24,0,0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                     <StackPanel Margin="36,0,36,0" Orientation="Horizontal" Spacing="12">
-                        <Button
-                            Width="232" Height="172" Padding="24"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                            Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-                            BorderThickness="1" CornerRadius="8"
-                            Click="StartStop_Click">
+                        <Button Width="232" Height="172" Padding="24" AutomationProperties.Name="账号池" Click="AccountsTile_Click" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1" CornerRadius="8">
                             <Grid RowSpacing="16">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="36" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
-                                <FontIcon HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="24" Glyph="&#xE7E8;" />
+                                <Grid.RowDefinitions><RowDefinition Height="36" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                <FontIcon HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="24" Glyph="&#xE77B;" />
                                 <Grid Grid.Row="1">
-                                    <StackPanel Spacing="4" VerticalAlignment="Top">
-                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="网关状态" />
-                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding StatusText}" />
+                                    <StackPanel VerticalAlignment="Top" Spacing="4">
+                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="账号池" />
+                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding AccountsTileDescription}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <FontIcon HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8A7;" />
                                 </Grid>
                             </Grid>
                         </Button>
-                        <Button
-                            Width="232" Height="172" Padding="24"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                            Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-                            BorderThickness="1" CornerRadius="8"
-                            Click="LoginButton_Click">
+                        <Button Width="232" Height="172" Padding="24" AutomationProperties.Name="模型库" Click="ModelsTile_Click" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1" CornerRadius="8">
                             <Grid RowSpacing="16">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="36" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="36" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                <FontIcon HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="24" Glyph="&#xE8F1;" />
+                                <Grid Grid.Row="1">
+                                    <StackPanel VerticalAlignment="Top" Spacing="4">
+                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="模型库" />
+                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding ModelsTileDescription}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <FontIcon HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8A7;" />
+                                </Grid>
+                            </Grid>
+                        </Button>
+                        <Button Width="232" Height="172" Padding="24" AutomationProperties.Name="API Key" Click="KeysTile_Click" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1" CornerRadius="8">
+                            <Grid RowSpacing="16">
+                                <Grid.RowDefinitions><RowDefinition Height="36" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                <FontIcon HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="24" Glyph="&#xE8D7;" />
+                                <Grid Grid.Row="1">
+                                    <StackPanel VerticalAlignment="Top" Spacing="4">
+                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="API Key" />
+                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding KeysTileDescription}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <FontIcon HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8A7;" />
+                                </Grid>
+                            </Grid>
+                        </Button>
+                        <Button Width="232" Height="172" Padding="24" AutomationProperties.Name="扫码登录" Click="LoginButton_Click" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1" CornerRadius="8">
+                            <Grid RowSpacing="16">
+                                <Grid.RowDefinitions><RowDefinition Height="36" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                                 <FontIcon HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="24" Glyph="&#xE8B0;" />
                                 <Grid Grid.Row="1">
-                                    <StackPanel Spacing="4" VerticalAlignment="Top">
+                                    <StackPanel VerticalAlignment="Top" Spacing="4">
                                         <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="扫码登录" />
-                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="使用 App 扫码添加希沃账号" />
+                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="用希沃 App 或微信添加账号" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <FontIcon HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8A7;" />
                                 </Grid>
                             </Grid>
                         </Button>
-                        <Button
-                            Width="232" Height="172" Padding="24"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                            Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-                            BorderThickness="1" CornerRadius="8"
-                            Click="CopyApi_Click">
+                        <Button Width="232" Height="172" Padding="24" AutomationProperties.Name="关于与隐私" Click="AboutTile_Click" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1" CornerRadius="8">
                             <Grid RowSpacing="16">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="36" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
-                                <FontIcon HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="24" Glyph="&#xE774;" />
+                                <Grid.RowDefinitions><RowDefinition Height="36" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                <FontIcon HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="24" Glyph="&#xE946;" />
                                 <Grid Grid.Row="1">
-                                    <StackPanel Spacing="4" VerticalAlignment="Top">
-                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="API 地址" />
-                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding ApiUrl}" TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                    <FontIcon HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8A7;" />
-                                </Grid>
-                            </Grid>
-                        </Button>
-                        <Button
-                            Width="232" Height="172" Padding="24"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                            Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-                            BorderThickness="1" CornerRadius="8"
-                            Click="OpenDataDir_Click">
-                            <Grid RowSpacing="16">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="36" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
-                                <FontIcon HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="24" Glyph="&#xE8B7;" />
-                                <Grid Grid.Row="1">
-                                    <StackPanel Spacing="4" VerticalAlignment="Top">
-                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="数据目录" />
-                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="打开本地数据与配置目录" />
+                                    <StackPanel VerticalAlignment="Top" Spacing="4">
+                                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="关于与隐私" />
+                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="版本信息与隐私协议" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <FontIcon HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8A7;" />
                                 </Grid>
@@ -217,49 +162,25 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <InfoBar
-                    Grid.Row="2" Margin="36,12,36,0"
-                    Title="网关出错了" Message="{Binding ErrorMessage}"
-                    IsClosable="False" IsOpen="{Binding HasError}" Severity="Error" />
-
-                <SelectorBar
-                    x:Name="FilterBar"
-                    Grid.Row="3"
-                    Margin="36,16,0,16"
-                    HorizontalAlignment="Center"
-                    SelectionChanged="FilterBar_SelectionChanged">
-                    <SelectorBarItem x:Name="AccountsTab" Text="账号" IsSelected="True">
-                        <SelectorBarItem.Icon>
-                            <FontIcon Glyph="&#xE77B;" />
-                        </SelectorBarItem.Icon>
+                <SelectorBar x:Name="FilterBar" Grid.Row="3" Margin="36,24,0,16" HorizontalAlignment="Center" SelectionChanged="FilterBar_SelectionChanged">
+                    <SelectorBarItem x:Name="AccountsTab" IsSelected="True" Text="账号">
+                        <SelectorBarItem.Icon><FontIcon Glyph="&#xE77B;" /></SelectorBarItem.Icon>
                     </SelectorBarItem>
                     <SelectorBarItem x:Name="ModelsTab" Text="模型">
-                        <SelectorBarItem.Icon>
-                            <FontIcon Glyph="&#xE8F1;" />
-                        </SelectorBarItem.Icon>
+                        <SelectorBarItem.Icon><FontIcon Glyph="&#xE8F1;" /></SelectorBarItem.Icon>
+                    </SelectorBarItem>
+                    <SelectorBarItem x:Name="KeysTab" Text="API Key">
+                        <SelectorBarItem.Icon><FontIcon Glyph="&#xE8D7;" /></SelectorBarItem.Icon>
                     </SelectorBarItem>
                 </SelectorBar>
 
                 <Grid Grid.Row="4" Margin="36,0,36,36">
                     <StackPanel x:Name="AccountsPanel">
-                        <GridView
-                            ItemsSource="{Binding Accounts}"
-                            ItemContainerStyle="{StaticResource GridViewItemStyle}"
-                            SelectionMode="None"
-                            Visibility="{Binding HasAccounts, Converter={StaticResource BoolToVisibility}}">
+                        <GridView ItemsSource="{Binding Accounts}" ItemContainerStyle="{StaticResource GridViewItemStyle}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="AccountsGrid_ItemClick" Visibility="{Binding HasAccounts, Converter={StaticResource BoolToVisibility}}">
                             <GridView.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid
-                                        Width="300" Height="96" Padding="8"
-                                        Background="{ThemeResource ControlFillColorDefaultBrush}"
-                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                        BorderThickness="1" CornerRadius="{StaticResource OverlayCornerRadius}"
-                                        ColumnSpacing="16">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
+                                    <Grid Width="300" Height="96" Padding="8" Background="{ThemeResource ControlFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource OverlayCornerRadius}" ColumnSpacing="16">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                         <Border Width="32" Height="32" Margin="8,12,0,0" VerticalAlignment="Top" CornerRadius="16" Background="{ThemeResource AccentFillColorDefaultBrush}">
                                             <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Text="{Binding Initial}" />
                                         </Border>
@@ -267,66 +188,63 @@
                                             <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                             <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding CardSubtitle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                         </StackPanel>
-                                        <Button Grid.Column="2" Margin="0,12,-4,0" VerticalAlignment="Top" Tag="{Binding Id}" Click="DeleteButton_Click" Background="Transparent" BorderThickness="0" Padding="7" ToolTipService.ToolTip="删除账号">
-                                            <FontIcon FontSize="13" Glyph="&#xE74D;" />
-                                        </Button>
                                     </Grid>
                                 </DataTemplate>
                             </GridView.ItemTemplate>
                         </GridView>
-                        <StackPanel
-                            Margin="0,48,0,0" HorizontalAlignment="Center" Spacing="8"
-                            Visibility="{Binding HasAccounts, Converter={StaticResource InverseBoolToVisibility}}">
+                        <StackPanel Margin="0,40,0,0" HorizontalAlignment="Center" Spacing="8" Visibility="{Binding HasAccounts, Converter={StaticResource InverseBoolToVisibility}}">
                             <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE77B;" />
                             <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="还没有账号" />
-                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="点击上方「扫码登录」添加第一个账号" />
+                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="点击上方磁贴或「扫码登录」添加第一个账号" />
                         </StackPanel>
                     </StackPanel>
-
                     <StackPanel x:Name="ModelsPanel" Visibility="Collapsed">
-                        <GridView
-                            ItemsSource="{Binding Models}"
-                            ItemContainerStyle="{StaticResource GridViewItemStyle}"
-                            SelectionMode="None"
-                            IsItemClickEnabled="True"
-                            ItemClick="ModelsGrid_ItemClick"
-                            Visibility="{Binding HasModels, Converter={StaticResource BoolToVisibility}}">
+                        <GridView ItemsSource="{Binding Models}" ItemContainerStyle="{StaticResource GridViewItemStyle}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="ModelsGrid_ItemClick" Visibility="{Binding HasModels, Converter={StaticResource BoolToVisibility}}">
                             <GridView.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid
-                                        Width="300" Height="96" Padding="8"
-                                        Background="{ThemeResource ControlFillColorDefaultBrush}"
-                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                        BorderThickness="1" CornerRadius="{StaticResource OverlayCornerRadius}"
-                                        ColumnSpacing="16">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="*" />
-                                        </Grid.RowDefinitions>
+                                    <Grid Width="300" Height="96" Padding="8" Background="{ThemeResource ControlFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource OverlayCornerRadius}" ColumnSpacing="16">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                                         <FontIcon Grid.RowSpan="2" Width="32" Margin="8,14,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="20" Glyph="&#xE8F1;" />
-                                        <TextBlock Grid.Column="1" Margin="0,12,0,0" VerticalAlignment="Bottom" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{Binding Id}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" FontFamily="Consolas" />
+                                        <TextBlock Grid.Column="1" Margin="0,12,0,0" VerticalAlignment="Bottom" FontFamily="Consolas" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{Binding Id}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                         <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="点击卡片复制模型 ID" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                     </Grid>
                                 </DataTemplate>
                             </GridView.ItemTemplate>
                         </GridView>
-                        <StackPanel
-                            Margin="0,48,0,0" HorizontalAlignment="Center" Spacing="8"
-                            Visibility="{Binding HasModels, Converter={StaticResource InverseBoolToVisibility}}">
+                        <StackPanel Margin="0,40,0,0" HorizontalAlignment="Center" Spacing="8" Visibility="{Binding HasModels, Converter={StaticResource InverseBoolToVisibility}}">
                             <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8F1;" />
                             <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="还没有可用模型" />
-                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="启动网关并添加账号后，模型会出现在这里" />
+                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="启动网关并添加账号后，在「模型」页同步模型" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="KeysPanel" Visibility="Collapsed">
+                        <GridView ItemsSource="{Binding ApiKeys}" ItemContainerStyle="{StaticResource GridViewItemStyle}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="KeysGrid_ItemClick" Visibility="{Binding HasApiKeys, Converter={StaticResource BoolToVisibility}}">
+                            <GridView.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Width="300" Height="96" Padding="8" Background="{ThemeResource ControlFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource OverlayCornerRadius}" ColumnSpacing="16">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <FontIcon Width="32" Margin="8,14,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" FontSize="20" Glyph="&#xE8D7;" />
+                                        <StackPanel Grid.Column="1" Margin="0,12,0,0" VerticalAlignment="Top" Spacing="2">
+                                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                            <TextBlock FontFamily="Consolas" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding MaskedKey}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding StatusLabel}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </GridView.ItemTemplate>
+                        </GridView>
+                        <StackPanel Margin="0,40,0,0" HorizontalAlignment="Center" Spacing="8" Visibility="{Binding HasApiKeys, Converter={StaticResource InverseBoolToVisibility}}">
+                            <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8D7;" />
+                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="还没有 API Key" />
+                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="前往「API Key」页新建一个 sk-yike- 密钥" />
                         </StackPanel>
                     </StackPanel>
                 </Grid>
             </Grid>
         </ScrollViewer>
 
-        <InfoBar x:Name="CopiedBar" Margin="0,0,24,24" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsOpen="False" Severity="Success" Title="已复制" />
+        <InfoBar x:Name="CopiedBar" Margin="0,0,24,24" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsClosable="True" IsOpen="False" Severity="Success" Title="已复制" />
 
         <ContentDialog x:Name="LoginDialog" Title="扫码登录" CloseButtonText="关闭">
             <StackPanel MinWidth="320" HorizontalAlignment="Center" Spacing="12">

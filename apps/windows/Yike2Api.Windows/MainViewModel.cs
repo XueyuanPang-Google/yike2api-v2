@@ -179,6 +179,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int ModelCount => Models.Count;
     public string AccountSummary => $"账号 {Accounts.Count}";
     public string ModelSummary => $"模型 {Models.Count}";
+    public string AccountsTileDescription => Accounts.Count > 0 ? $"{Accounts.Count} 个账号 · 点击管理" : "还没有账号 · 点击添加";
+    public string ModelsTileDescription => Models.Count > 0 ? $"{Models.Count} 个可用模型 · 点击查看" : "还没有模型 · 启动后同步";
+    public string KeysTileDescription => KeyAuthEnabled ? $"{ApiKeys.Count(k => k.Enabled)} 个启用密钥 · 鉴权开启" : $"{ApiKeys.Count} 个密钥 · 鉴权已关闭";
     public string VersionSummary => string.IsNullOrEmpty(Version) ? "版本 —" : $"版本 {Version}";
     public bool HasAccounts => Accounts.Count > 0;
     public bool HasModels => Models.Count > 0;
@@ -362,10 +365,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void NotifyKeys()
     {
         OnPropertyChanged(nameof(ApiKeySummary));
+        OnPropertyChanged(nameof(KeysTileDescription));
         OnPropertyChanged(nameof(KeyAuthSummary));
         OnPropertyChanged(nameof(HasKeyAuthWarning));
         OnPropertyChanged(nameof(HasApiKeys));
     }
+
+    public event Action<string>? NavigateRequested;
+    public void RequestNavigation(string tag) => NavigateRequested?.Invoke(tag);
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
@@ -639,6 +646,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(AccountCount));
         OnPropertyChanged(nameof(AccountSummary));
+        OnPropertyChanged(nameof(AccountsTileDescription));
         OnPropertyChanged(nameof(HasAccounts));
     }
 
@@ -646,6 +654,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(ModelCount));
         OnPropertyChanged(nameof(ModelSummary));
+        OnPropertyChanged(nameof(ModelsTileDescription));
         OnPropertyChanged(nameof(HasModels));
     }
 

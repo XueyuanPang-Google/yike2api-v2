@@ -96,12 +96,33 @@ public sealed partial class OverviewPage : Page
         }
     }
 
+    private void AccountsTile_Click(object sender, RoutedEventArgs e) => _vm?.RequestNavigation("accounts");
+
+    private void ModelsTile_Click(object sender, RoutedEventArgs e) => _vm?.RequestNavigation("models");
+
+    private void KeysTile_Click(object sender, RoutedEventArgs e) => _vm?.RequestNavigation("keys");
+
+    private void AboutTile_Click(object sender, RoutedEventArgs e) => _vm?.RequestNavigation("about");
+
+    private void AccountsGrid_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        _vm?.RequestNavigation("accounts");
+    }
+
+    private void KeysGrid_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not ApiKeyView key) return;
+        CopyText(key.Key);
+        ShowCopied("已复制 API Key", key.Name);
+    }
+
     private void FilterBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (AccountsPanel is null || ModelsPanel is null) return;
-        var showModels = ReferenceEquals(sender.SelectedItem, ModelsTab);
-        AccountsPanel.Visibility = showModels ? Visibility.Collapsed : Visibility.Visible;
-        ModelsPanel.Visibility = showModels ? Visibility.Visible : Visibility.Collapsed;
+        if (AccountsPanel is null || ModelsPanel is null || KeysPanel is null) return;
+        var selected = sender.SelectedItem;
+        AccountsPanel.Visibility = ReferenceEquals(selected, AccountsTab) ? Visibility.Visible : Visibility.Collapsed;
+        ModelsPanel.Visibility = ReferenceEquals(selected, ModelsTab) ? Visibility.Visible : Visibility.Collapsed;
+        KeysPanel.Visibility = ReferenceEquals(selected, KeysTab) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void DeleteButton_Click(object sender, RoutedEventArgs e)

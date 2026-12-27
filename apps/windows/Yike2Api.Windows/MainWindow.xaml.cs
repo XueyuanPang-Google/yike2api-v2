@@ -40,6 +40,7 @@ public sealed partial class MainWindow : Window
             if (args.PropertyName == nameof(MainViewModel.Theme)) ApplyTheme();
             else if (args.PropertyName == nameof(MainViewModel.NavigationStyle)) ApplyNavigationStyle();
         };
+        _vm.NavigateRequested += tag => DispatcherQueue.TryEnqueue(() => NavigateToTag(tag));
         ApplyTheme();
         ApplyNavigationStyle();
         NavigationViewControl.SelectedItem = NavigationViewControl.MenuItems[0];
@@ -142,6 +143,20 @@ public sealed partial class MainWindow : Window
         };
         if (pageType is null || rootFrame.CurrentSourcePageType == pageType) return;
         rootFrame.Navigate(pageType, _vm, new EntranceNavigationTransitionInfo());
+    }
+
+    private void NavigateToTag(string tag)
+    {
+        if (tag == "settings")
+        {
+            _searching = true;
+            NavigationViewControl.SelectedItem = NavigationViewControl.SettingsItem;
+            _searching = false;
+            Navigate("settings");
+            return;
+        }
+        SelectNavigationItem(tag);
+        Navigate(tag);
     }
 
     private void SelectNavigationItem(string tag)

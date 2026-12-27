@@ -9,16 +9,9 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Grid MaxWidth="1064" Margin="36,24,36,0" HorizontalAlignment="Left" ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock
-                VerticalAlignment="Center"
-                AutomationProperties.HeadingLevel="Level1"
-                Style="{StaticResource TitleTextBlockStyle}"
-                Text="账号池" />
+        <Grid Margin="36,24,36,0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <TextBlock VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource TitleTextBlockStyle}" Text="账号池" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
                 <Button AutomationProperties.AutomationId="AddQrAccountButton" Click="OpenLoginButton_Click">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -35,54 +28,43 @@
             </StackPanel>
         </Grid>
         <StackPanel Grid.Row="1" Margin="36,12,36,12" Spacing="2">
-            <TextBlock
-                Style="{StaticResource BodyTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="已登录的希沃账号，启动后由网关自动轮换使用；支持扫码添加、导入 x-auth-token 与删除。" />
+            <TextBlock Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="已登录的希沃账号，启动后由网关自动轮换使用；支持扫码添加、导入 x-auth-token 与删除。" />
             <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding AccountSummary}" />
         </StackPanel>
-        <InfoBar x:Name="AccountsStatusBar" Grid.Row="2" Margin="36,0,36,8" IsOpen="False" IsClosable="True" Severity="Informational" />
-        <Grid Grid.Row="3" Margin="36,0,36,24">
-            <GridView
-                ItemsSource="{Binding Accounts}"
-                ItemContainerStyle="{StaticResource GridViewItemStyle}"
-                SelectionMode="None"
-                Visibility="{Binding HasAccounts, Converter={StaticResource BoolToVisibility}}">
-                <GridView.ItemTemplate>
-                    <DataTemplate>
-                        <Grid
-                            Width="300" Height="96" Padding="8"
-                            Background="{ThemeResource ControlFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1" CornerRadius="{StaticResource OverlayCornerRadius}"
-                            ColumnSpacing="16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Border Width="32" Height="32" Margin="8,12,0,0" VerticalAlignment="Top" CornerRadius="16" Background="{ThemeResource AccentFillColorDefaultBrush}">
-                                <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Text="{Binding Initial}" />
+        <InfoBar x:Name="AccountsStatusBar" Grid.Row="2" Margin="36,0,36,8" IsClosable="True" IsOpen="False" Severity="Informational" />
+        <ScrollViewer Grid.Row="3" Padding="36,0,36,24" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel MaxWidth="1064" Spacing="4">
+                <ItemsControl ItemsSource="{Binding Accounts}" Visibility="{Binding HasAccounts, Converter={StaticResource BoolToVisibility}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,0,0,4" Style="{StaticResource SettingsCardStyle}">
+                                <Grid ColumnSpacing="16" MinHeight="72">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <Border Width="36" Height="36" VerticalAlignment="Center" CornerRadius="18" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Text="{Binding Initial}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
+                                        <Border VerticalAlignment="Center" CornerRadius="12" Padding="10,4" Background="{ThemeResource ControlAltFillColorQuarternaryBrush}">
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding StatusLabel}" />
+                                        </Border>
+                                        <Button Padding="8" Background="Transparent" BorderThickness="0" Tag="{Binding Id}" Click="DeleteButton_Click" ToolTipService.ToolTip="删除账号"><FontIcon FontSize="14" Glyph="&#xE74D;" /></Button>
+                                    </StackPanel>
+                                </Grid>
                             </Border>
-                            <StackPanel Grid.Column="1" Margin="0,12,0,0" VerticalAlignment="Top" Spacing="2">
-                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding CardSubtitle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                            </StackPanel>
-                            <Button Grid.Column="2" Margin="0,12,-4,0" VerticalAlignment="Top" Tag="{Binding Id}" Click="DeleteButton_Click" Background="Transparent" BorderThickness="0" Padding="7" ToolTipService.ToolTip="删除账号">
-                                <FontIcon FontSize="13" Glyph="&#xE74D;" />
-                            </Button>
-                        </Grid>
-                    </DataTemplate>
-                </GridView.ItemTemplate>
-            </GridView>
-            <StackPanel
-                Margin="0,64,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Spacing="8"
-                Visibility="{Binding HasAccounts, Converter={StaticResource InverseBoolToVisibility}}">
-                <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE77B;" />
-                <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="还没有账号" />
-                <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="点击右上角「扫码添加」或「导入 Token」添加第一个账号" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Margin="0,56,0,0" HorizontalAlignment="Center" Spacing="8" Visibility="{Binding HasAccounts, Converter={StaticResource InverseBoolToVisibility}}">
+                    <FontIcon FontSize="40" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE77B;" />
+                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="还没有账号" />
+                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="点击右上角「扫码添加」或「导入 Token」添加第一个账号" />
+                </StackPanel>
             </StackPanel>
-        </Grid>
+        </ScrollViewer>
 
         <ContentDialog x:Name="LoginDialog" Title="扫码添加账号" CloseButtonText="关闭">
             <StackPanel MinWidth="320" HorizontalAlignment="Center" Spacing="12">
@@ -101,13 +83,7 @@
             </StackPanel>
         </ContentDialog>
 
-        <ContentDialog
-            x:Name="ImportDialog"
-            Title="导入 x-auth-token"
-            PrimaryButtonText="导入并验证"
-            CloseButtonText="取消"
-            DefaultButton="Primary"
-            PrimaryButtonClick="ImportDialog_PrimaryButtonClick">
+        <ContentDialog x:Name="ImportDialog" Title="导入 x-auth-token" PrimaryButtonText="导入并验证" CloseButtonText="取消" DefaultButton="Primary" PrimaryButtonClick="ImportDialog_PrimaryButtonClick">
             <StackPanel MinWidth="380" Spacing="10">
                 <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="粘贴希沃账号的 x-auth-token，网关会调用用户信息接口验证后加入账号池。" TextWrapping="Wrap" />
                 <TextBox x:Name="ImportTokenBox" AutomationProperties.AutomationId="ImportTokenBox" PlaceholderText="x-auth-token" />

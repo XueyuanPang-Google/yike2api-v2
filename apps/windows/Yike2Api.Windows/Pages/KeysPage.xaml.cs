@@ -56,10 +56,12 @@ public sealed partial class KeysPage : Page
         ShowStatus("已创建 API Key", $"{key.Name}：{key.Key}");
     }
 
-    private async void KeyEnabled_Click(object sender, RoutedEventArgs e)
+    private async void KeyEnabled_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_vm is null || sender is not CheckBox box || box.Tag is not string id) return;
-        _vm.SetApiKeyEnabled(id, box.IsChecked == true);
+        if (_vm is null || sender is not ToggleSwitch toggle || toggle.Tag is not string id) return;
+        var key = _vm.ApiKeys.FirstOrDefault(k => k.Id == id);
+        if (key is null || key.Enabled == toggle.IsOn) return;
+        _vm.SetApiKeyEnabled(id, toggle.IsOn);
         await _vm.RestartIfRunningAsync();
         ShowStatus("已更新密钥状态", _vm.IsRunning ? "已重启网关并生效" : "下次启动网关时生效");
     }

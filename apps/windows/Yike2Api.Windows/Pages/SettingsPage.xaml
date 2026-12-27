@@ -15,9 +15,8 @@
             AutomationProperties.HeadingLevel="Level1"
             Style="{StaticResource TitleTextBlockStyle}"
             Text="设置" />
-        <ScrollViewer Grid.Row="1" Padding="36,0,36,0" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto">
-            <Border HorizontalAlignment="Left">
-                <StackPanel MaxWidth="1064" Spacing="4">
+        <ScrollViewer Grid.Row="1" Padding="36,0,36,0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto">
+            <StackPanel MaxWidth="1064" Spacing="4" Margin="0,0,0,36">
                     <StackPanel.ChildrenTransitions>
                         <RepositionThemeTransition />
                     </StackPanel.ChildrenTransitions>
@@ -147,7 +146,7 @@
                     </Border>
 
                     <TextBlock Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" Text="关于" />
-                    <Border Margin="0,0,0,36" Style="{StaticResource SettingsCardStyle}">
+                    <Border Style="{StaticResource SettingsCardStyle}">
                         <Grid ColumnSpacing="16">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -162,8 +161,7 @@
                             <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="WinUI Gallery 风格" />
                         </Grid>
                     </Border>
-                </StackPanel>
-            </Border>
+            </StackPanel>
         </ScrollViewer>
         <InfoBar x:Name="SettingsStatusBar" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24" IsClosable="True" IsOpen="False" Severity="Success" />
     </Grid>
