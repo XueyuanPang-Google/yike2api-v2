@@ -4,7 +4,6 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.UI.Xaml.Media.Imaging;
 using QRCoder;
-using Windows.Storage;
 using Windows.Storage.Streams;
 using Yike2Api.Windows.Services;
 
@@ -39,7 +38,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (_theme == value) return;
             _theme = value;
-            ApplicationData.Current.LocalSettings.Values["theme"] = value;
+            SaveUiSettings();
             OnPropertyChanged();
         }
     }
@@ -51,7 +50,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (_navigationStyle == value) return;
             _navigationStyle = value == "Top" ? "Top" : "Left";
-            ApplicationData.Current.LocalSettings.Values["navigationStyle"] = _navigationStyle;
+            SaveUiSettings();
             OnPropertyChanged();
         }
     }
@@ -121,13 +120,43 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public MainViewModel()
     {
-        if (ApplicationData.Current.LocalSettings.Values["theme"] is string saved && !string.IsNullOrEmpty(saved))
+        LoadUiSettings();
+    }
+
+    private static string UiSettingsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "yike2api");
+    private static string UiSettingsPath => Path.Combine(UiSettingsDir, "ui-settings.json");
+
+    // Unpackaged WinUI apps have no package identity, so ApplicationData.Current is unavailable.
+    private void LoadUiSettings()
+    {
+        try
         {
-            _theme = saved;
+            if (!File.Exists(UiSettingsPath)) return;
+            using var doc = JsonDocument.Parse(File.ReadAllText(UiSettingsPath));
+            var root = doc.RootElement;
+            if (root.TryGetProperty("theme", out var themeEl) && themeEl.GetString() is string saved && !string.IsNullOrEmpty(saved))
+            {
+                _theme = saved;
+            }
+            if (root.TryGetProperty("navigationStyle", out var navEl) && navEl.GetString() is string savedNav && !string.IsNullOrEmpty(savedNav))
+            {
+                _navigationStyle = savedNav == "Top" ? "Top" : "Left";
+            }
         }
-        if (ApplicationData.Current.LocalSettings.Values["navigationStyle"] is string savedNav && !string.IsNullOrEmpty(savedNav))
+        catch
         {
-            _navigationStyle = savedNav == "Top" ? "Top" : "Left";
+        }
+    }
+
+    private void SaveUiSettings()
+    {
+        try
+        {
+            Directory.CreateDirectory(UiSettingsDir);
+            File.WriteAllText(UiSettingsPath, JsonSerializer.Serialize(new { theme = _theme, navigationStyle = _navigationStyle }));
+        }
+        catch
+        {
         }
     }
 
