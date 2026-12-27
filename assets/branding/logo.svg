@@ -1,10 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 1536 1536" role="img" aria-label="yike2api">
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none" role="img" aria-label="yike2api">
   <title>yike2api</title>
-  <rect width="1536" height="1536" rx="384" fill="#17CE7E"/>
-  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M601 675 C690 655 800 560 930 455 C985 412 1054 375 1054 455 L1054 713" stroke-width="112"/>
-    <path d="M960 600 C900 720 850 860 790 985" stroke-width="116"/>
-    <ellipse cx="510" cy="1040" rx="181" ry="116" stroke-width="108"/>
-    <path d="M650 1035 C760 1090 900 1110 1040 1100 C1110 1094 1160 1080 1205 1090" stroke-width="108"/>
-  </g>
+<defs>
+<filter id="filter0_f_4606_18803" x="58.5723" y="109.269" width="119.811" height="112.541" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="16" result="effect1_foregroundBlur"/>
+</filter>
+<linearGradient id="paint0_linear_4606_18803" x1="23.5" y1="2.68122e-06" x2="222" y2="256" gradientUnits="userSpaceOnUse">
+<stop stop-color="#17E080"/>
+<stop offset="1" stop-color="#00C881"/>
+</linearGradient>
+<linearGradient id="paint1_linear_4606_18803" x1="109.109" y1="141.269" x2="126.368" y2="178.873" gradientUnits="userSpaceOnUse">
+<stop stop-color="#17E080"/>
+<stop offset="1" stop-color="#00C881"/>
+</linearGradient>
+</defs>
+<rect width="256" height="256" rx="64" fill="url(#paint0_linear_4606_18803)"/>
+<path d="M104.908 93.5669C124.925 81.7112 135.17 71.1946 151.398 44.8844C147.734 57.554 144.6 79.2066 139.778 102.053C135.512 122.264 129.925 143.41 121.479 160.096C112.046 178.733 99.0477 191.808 80.343 191.808C62.8274 191.808 55.129 180.304 57.2587 169.773" stroke-width="23.68" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<g filter="url(#filter0_f_4606_18803)">
+<rect x="104.7" y="141.269" width="48.0331" height="28.4311" transform="rotate(29.7961 104.7 141.269)" fill="url(#paint1_linear_4606_18803)"/>
+</g>
+<path d="M196.922 187.246C149.994 202.594 123.765 154.968 86.4855 152.775C68.8988 151.741 59.1583 160.369 57.2563 169.774" stroke-width="23.68" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
 </svg>
