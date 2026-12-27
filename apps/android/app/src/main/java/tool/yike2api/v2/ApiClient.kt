@@ -84,6 +84,10 @@ class ApiClient(private val baseUrl: String, private val apiKey: String) {
         http.newCall(Request.Builder().url("$baseUrl/api/login/$id").delete().build()).execute().close()
     }
 
+    fun deleteAccount(id: String) {
+        http.newCall(Request.Builder().url("$baseUrl/api/accounts/$id").delete().build()).execute().close()
+    }
+
     fun logout() {
         post("/api/logout")
     }
