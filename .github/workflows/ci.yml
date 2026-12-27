@@ -97,10 +97,18 @@ jobs:
       - name: Sign release APK with AOSP testkey
         working-directory: apps/android
         run: |
+          openssl pkcs12 -export -inkey signing/testkey.key.pem -in signing/testkey.x509.pem \
+            -name testkey -out "$RUNNER_TEMP/testkey.p12" -passout pass:android
+          keytool -importkeystore \
+            -srckeystore "$RUNNER_TEMP/testkey.p12" -srcstoretype PKCS12 \
+            -srcstorepass android -srcalias testkey -srckeypass android \
+            -destkeystore "$RUNNER_TEMP/testkey.jks" -deststoretype JKS \
+            -deststorepass android -destkeypass android -noprompt
           APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
           OUT="app/build/outputs/apk/release/yike2api-android-0.4.0-release.apk"
-          "$APKSIGNER" sign --key signing/testkey.key.pem --cert signing/testkey.x509.pem --out "$OUT" "$UNSIGNED"
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/testkey.jks" --ks-pass pass:android \
+            --ks-key-alias testkey --key-pass pass:android --out "$OUT" "$UNSIGNED"
           "$APKSIGNER" verify --print-certs "$OUT"
       - uses: actions/upload-artifact@v4
         with:
