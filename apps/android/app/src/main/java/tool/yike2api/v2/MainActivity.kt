@@ -287,7 +287,7 @@ fun MainScreen(vm: GatewayViewModel, store: ThemeStore, prefs: AppPrefs) {
             neverAsk = stopNeverAskChoice,
             onNeverAskChange = { stopNeverAskChoice = it },
             onConfirm = {
-                if (stopNeverAskChoice) prefs.setStopNeverAsk(true)
+                if (stopNeverAskChoice) prefs.setStopNeverAskEnabled(true)
                 showStopConfirm = false
                 vm.stopGateway()
             },

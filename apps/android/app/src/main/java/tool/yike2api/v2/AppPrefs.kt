@@ -19,7 +19,7 @@ class AppPrefs(context: Context) {
         consentAccepted = true
     }
 
-    fun setStopNeverAsk(value: Boolean) {
+    fun setStopNeverAskEnabled(value: Boolean) {
         prefs.edit().putBoolean("stop_never_ask", value).apply()
         stopNeverAsk = value
     }
