@@ -1,3 +1,3 @@
 <resources>
-    <style name="Theme.Yike2Api" parent="Theme.Material3.DayNight.NoActionBar" />
+    <style name="Theme.Yike2Api" parent="android:Theme.Material.Light.NoActionBar" />
 </resources>
