@@ -106,6 +106,7 @@ public sealed partial class MainWindow : Window
         if (NavigationViewControl.SettingsItem is NavigationViewItem item)
         {
             item.Content = "设置";
+            AutomationProperties.SetName(item, "设置");
             item.Icon = new FontIcon { Glyph = "\uE713" };
             AutomationProperties.SetAutomationId(item, "NavSettings");
         }

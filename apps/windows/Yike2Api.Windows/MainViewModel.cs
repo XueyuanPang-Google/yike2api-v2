@@ -230,7 +230,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (status is null) return;
             IsRunning = true;
             Version = status.Version;
-            var next = status.Accounts.Select(a => new AccountView
+            var next = (status.Accounts ?? []).Select(a => new AccountView
             {
                 Id = a.Id,
                 Title = string.IsNullOrEmpty(a.NickName) ? a.Uid : a.NickName,
@@ -243,13 +243,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 foreach (var item in next) Accounts.Add(item);
                 NotifyAccounts();
             }
-            if (Models.Count == 0)
+            // With no accounts /api/models returns 401; a model-list failure must not mark the gateway as stopped.
+            if (Models.Count == 0 && next.Count > 0)
             {
-                var models = await _client.GetModelsAsync();
-                Models.Clear();
-                foreach (var m in models) Models.Add(m);
-                NotifyModels();
-                ApplyFilter();
+                try
+                {
+                    var models = await _client.GetModelsAsync();
+                    Models.Clear();
+                    foreach (var m in models) Models.Add(m);
+                    NotifyModels();
+                    ApplyFilter();
+                }
+                catch
+                {
+                }
             }
             if (!string.IsNullOrEmpty(_loginId))
             {
