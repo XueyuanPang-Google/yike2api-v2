@@ -227,7 +227,7 @@ class MainActivity : AppCompatActivity() {
                 text = model.id
                 isCheckable = false
                 isClickable = false
-                chipIconVisible = false
+                isChipIconVisible = false
                 chipStrokeWidth = 0f
                 textSize = 12f
             }
