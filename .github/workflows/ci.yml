@@ -1,9 +1,17 @@
 name: ci
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   rust:
@@ -43,10 +51,12 @@ jobs:
         with:
           name: yike2api-windows-x64
           path: apps/windows/Yike2Api.Windows/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: yike2api-rust-core-win-x64
           path: rust/target/release/yike2api.exe
+          retention-days: 7
 
   android:
     runs-on: ubuntu-latest
