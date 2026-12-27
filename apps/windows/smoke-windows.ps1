@@ -181,6 +181,7 @@ try {
     Write-Log ("DOTNET_ROOT: " + $env:DOTNET_ROOT)
     if (-not (Test-Path (Join-Path $exeDir "yike2api.dll"))) { Write-Log "WARN: yike2api.dll is not next to the exe" }
     $env:YIKE2API_SMOKE = "1"
+    $env:YIKE2API_LOG_DIR = $OutDir
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $exePath
     $psi.WorkingDirectory = $exeDir
@@ -235,6 +236,12 @@ try {
 } catch {
     Write-Log ("SMOKE FAILED: " + $_.Exception.Message)
     $exitCode = 1
+    try {
+        $since = (Get-Date).AddMinutes(-5)
+        $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -ErrorAction Stop | Where-Object { $_.ProviderName -match 'Application Error|\.NET Runtime|Windows Error Reporting' } | Select-Object -First 8
+        $ev | ForEach-Object { ("[{0}] {1} ({2})`n{3}`n" -f $_.TimeCreated, $_.ProviderName, $_.Id, $_.Message) } | Set-Content -Path (Join-Path $OutDir "eventlog.txt") -Encoding UTF8
+        Write-Log ("event log entries saved: " + @($ev).Count)
+    } catch { Write-Log ("event log dump failed: " + $_.Exception.Message) }
     if ($script:Root -ne $null) { Dump-UiTree $script:Root }
     if ($script:Proc -ne $null -and -not $script:Proc.HasExited) {
         $script:Proc.Refresh()
