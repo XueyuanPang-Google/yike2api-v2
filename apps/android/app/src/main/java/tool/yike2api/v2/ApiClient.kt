@@ -9,7 +9,6 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 data class AccountRow(val id: String, val title: String, val subtitle: String, val status: String)
-data class ModelRow(val id: String)
 data class LoginInfo(val id: String, val status: String, val message: String, val qrData: String)
 
 class ApiClient(private val baseUrl: String, private val apiKey: String) {
@@ -58,13 +57,16 @@ class ApiClient(private val baseUrl: String, private val apiKey: String) {
         return out
     }
 
-    fun models(): List<ModelRow> {
-        val array = get("/api/models").optJSONArray("data") ?: JSONArray()
+    fun models(refresh: Boolean = false): List<ModelRow> {
+        val path = if (refresh) "/api/models?refresh=true" else "/api/models"
+        val array = get(path).optJSONArray("data") ?: JSONArray()
         val out = mutableListOf<ModelRow>()
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
             val id = o.optString("id")
-            if (id.isNotEmpty()) out += ModelRow(id)
+            if (id.isEmpty()) continue
+            val meta = ModelCatalog.info(id, o.optString("owned_by"))
+            out += ModelRow(id, meta.provider, meta.contextLength, meta.description, meta.color)
         }
         return out
     }
@@ -88,11 +90,6 @@ class ApiClient(private val baseUrl: String, private val apiKey: String) {
         http.newCall(Request.Builder().url("$baseUrl/api/accounts/$id").delete().build()).execute().close()
     }
 
-    fun logout() {
-        post("/api/logout")
-    }
-
-    fun verify() {
-        post("/api/verify")
-    }
+    fun logout() { post("/api/logout") }
+    fun verify() { post("/api/verify") }
 }

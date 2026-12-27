@@ -21,6 +21,7 @@ data class GatewayUiState(
     val models: List<ModelRow> = emptyList(),
     val login: LoginInfo? = null,
     val loginMessage: String = "",
+    val modelSyncMessage: String = "",
 )
 
 class GatewayViewModel(app: Application) : AndroidViewModel(app) {
@@ -66,7 +67,7 @@ class GatewayViewModel(app: Application) : AndroidViewModel(app) {
             // /api/models returns 401 while the account pool is empty; never let that mark the gateway as stopped.
             val models = if ((current.models.isEmpty() || justLoggedIn) && accounts.isNotEmpty()) {
                 try {
-                    withContext(Dispatchers.IO) { client.models() }
+                    withContext(Dispatchers.IO) { client.models(false) }
                 } catch (_: Exception) {
                     current.models
                 }
@@ -105,6 +106,21 @@ class GatewayViewModel(app: Application) : AndroidViewModel(app) {
     fun stopGateway() {
         GatewayService.stop(appContext)
         _state.value = GatewayUiState()
+    }
+
+    fun refreshModels() {
+        if (!_state.value.running) {
+            _state.value = _state.value.copy(modelSyncMessage = "请先启动网关")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val models = withContext(Dispatchers.IO) { client.models(true) }
+                _state.value = _state.value.copy(models = models, modelSyncMessage = "已同步 ${models.size} 个模型")
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(modelSyncMessage = "同步失败：${e.message}")
+            }
+        }
     }
 
     fun startLogin() {

@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -59,11 +60,13 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -93,9 +96,11 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +114,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -117,6 +123,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.zxing.BarcodeFormat
@@ -130,8 +139,17 @@ class MainActivity : ComponentActivity() {
         val app = application as App
         setContent {
             val vm: GatewayViewModel = viewModel()
+            val prefs = app.prefs
+            var accepted by remember { mutableStateOf(prefs.consentAccepted) }
             YikeTheme(app.themeStore) {
-                MainScreen(vm, app.themeStore)
+                if (!accepted) {
+                    ConsentScreen(
+                        onAgree = { prefs.acceptConsent(); accepted = true },
+                        onExit = { finishAffinity() },
+                    )
+                } else {
+                    MainScreen(vm, app.themeStore, prefs)
+                }
             }
         }
     }
@@ -141,7 +159,7 @@ private data class TabItem(val label: String, val icon: ImageVector)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun MainScreen(vm: GatewayViewModel, store: ThemeStore) {
+fun MainScreen(vm: GatewayViewModel, store: ThemeStore, prefs: AppPrefs) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val tabs = remember {
@@ -156,8 +174,31 @@ fun MainScreen(vm: GatewayViewModel, store: ThemeStore) {
     val scope = rememberCoroutineScope()
     var showLogin by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    var showStopConfirm by remember { mutableStateOf(false) }
+    var stopNeverAskChoice by remember { mutableStateOf(false) }
+    var batteryIgnoring by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                batteryIgnoring = isIgnoringBatteryOptimizations(context)
+                val pendingQr = consumeQrReturnUri(context)
+                if (pendingQr != null) {
+                    deleteQrUri(context, pendingQr)
+                    vm.cancelLogin()
+                    showLogin = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val beginStart: () -> Unit = {
+        if (!isIgnoringBatteryOptimizations(context)) requestIgnoreBatteryOptimization(context)
         vm.startGateway()
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        beginStart()
     }
     val startWithPermission: () -> Unit = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -165,8 +206,11 @@ fun MainScreen(vm: GatewayViewModel, store: ThemeStore) {
         ) {
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            vm.startGateway()
+            beginStart()
         }
+    }
+    val requestStop: () -> Unit = {
+        if (prefs.stopNeverAsk) vm.stopGateway() else { stopNeverAskChoice = false; showStopConfirm = true }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 700.dp
@@ -229,14 +273,26 @@ fun MainScreen(vm: GatewayViewModel, store: ThemeStore) {
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) { page ->
                     when (page) {
-                        0 -> OverviewPage(state, onStart = startWithPermission, onStop = vm::stopGateway, onOpenLogin = { showLogin = true })
+                        0 -> OverviewPage(state, onStart = startWithPermission, onStop = requestStop, onOpenLogin = { showLogin = true }, batteryIgnoring = batteryIgnoring, onRequestBattery = { requestIgnoreBatteryOptimization(context) })
                         1 -> AccountsPage(state, onDelete = vm::deleteAccount)
-                        2 -> ModelsPage(state.models)
-                        3 -> SettingsPage(store, state)
+                        2 -> ModelsPage(state.models, state.modelSyncMessage, onSync = vm::refreshModels)
+                        3 -> SettingsPage(store, state, batteryIgnoring = batteryIgnoring, onRequestBattery = { requestIgnoreBatteryOptimization(context) })
                     }
                 }
             }
         }
+    }
+    if (showStopConfirm) {
+        StopConfirmDialog(
+            neverAsk = stopNeverAskChoice,
+            onNeverAskChange = { stopNeverAskChoice = it },
+            onConfirm = {
+                if (stopNeverAskChoice) prefs.setStopNeverAsk(true)
+                showStopConfirm = false
+                vm.stopGateway()
+            },
+            onDismiss = { showStopConfirm = false },
+        )
     }
     if (showLogin) {
         LoginSheet(
@@ -258,13 +314,14 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun OverviewPage(state: GatewayUiState, onStart: () -> Unit, onStop: () -> Unit, onOpenLogin: () -> Unit) {
+private fun OverviewPage(state: GatewayUiState, onStart: () -> Unit, onStop: () -> Unit, onOpenLogin: () -> Unit, batteryIgnoring: Boolean, onRequestBattery: () -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { StatusCard(state, onStart, onStop) }
+        if (!batteryIgnoring) { item { BatteryNoticeCard(onRequestBattery) } }
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
@@ -327,16 +384,53 @@ private fun StatusCard(state: GatewayUiState, onStart: () -> Unit, onStop: () ->
                     Spacer(Modifier.width(6.dp))
                     Text("启动")
                 }
-                OutlinedButton(
-                    onClick = onStop,
-                    enabled = running,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Rounded.Stop, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("停止")
+                if (running) {
+                    Button(
+                        onClick = onStop,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) {
+                        Icon(Icons.Rounded.Stop, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("停止")
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onStop,
+                        enabled = false,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.Stop, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("停止")
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BatteryNoticeCard(onRequestBattery: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text("后台保活", style = MaterialTheme.typography.titleSmall)
+                Text("系统可能限制后台运行，建议关闭电池优化并保留常驻通知", style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = onRequestBattery) { Text("关闭优化") }
         }
     }
 }
@@ -492,56 +586,82 @@ private fun StatusBadge(status: String) {
 }
 
 @Composable
-private fun ModelsPage(models: List<ModelRow>) {
+private fun ModelsPage(models: List<ModelRow>, syncMessage: String, onSync: () -> Unit) {
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     val filtered = remember(models, query) {
-        if (query.isBlank()) models else models.filter { it.id.contains(query.trim(), ignoreCase = true) }
+        if (query.isBlank()) models else models.filter { it.id.contains(query.trim(), ignoreCase = true) || it.provider.contains(query.trim(), ignoreCase = true) }
     }
+    val grouped = remember(filtered) { filtered.groupBy { it.provider } }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("搜索模型") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, contentDescription = "清除") }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("搜索模型 / 供应商") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, contentDescription = "清除") }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                )
+                OutlinedButton(onClick = onSync, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("同步")
+                }
+            }
         }
         item {
-            Text("共 ${filtered.size} 个模型", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+            Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("共 ${filtered.size} 个模型 · 点击卡片复制模型 ID", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (syncMessage.isNotEmpty()) Text(syncMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
         }
         if (filtered.isEmpty()) {
             item {
                 Text("没有匹配的模型", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
             }
         } else {
-            items(filtered, key = { it.id }) { model ->
-                ElevatedCard(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceBright,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            grouped.forEach { (provider, list) ->
+                item(key = "provider:$provider") {
+                    Row(Modifier.padding(start = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(24.dp).clip(CircleShape).background(Color(list.first().providerColor)), contentAlignment = Alignment.Center) {
+                            Text(provider.take(1).uppercase(), style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                        Text(provider, style = MaterialTheme.typography.titleSmall)
+                        Text(list.size.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                items(list, key = { it.id }) { model ->
+                    ElevatedCard(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceBright, contentColor = MaterialTheme.colorScheme.onSurface),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { copyText(context, model.id, "已复制模型 ID") },
                     ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text(model.id, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color(model.providerColor)), contentAlignment = Alignment.Center) {
+                                Text(model.provider.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(model.id, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(model.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                    Text("${model.provider} · 上下文 ${model.contextLength}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                            }
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "复制模型 ID", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
@@ -549,11 +669,56 @@ private fun ModelsPage(models: List<ModelRow>) {
     }
 }
 
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    ElevatedCard(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceBright, contentColor = MaterialTheme.colorScheme.onSurface),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsPage(store: ThemeStore, state: GatewayUiState) {
+private fun DropdownSetting(label: String, value: String, options: List<String>, onSelect: (Int) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEachIndexed { index, option ->
+                DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(index); expanded = false })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsPage(store: ThemeStore, state: GatewayUiState, batteryIgnoring: Boolean, onRequestBattery: () -> Unit) {
     val settings = store.settings
     val context = LocalContext.current
+    var showAbout by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(16.dp),
@@ -561,160 +726,121 @@ private fun SettingsPage(store: ThemeStore, state: GatewayUiState) {
     ) {
         item { SectionTitle("外观") }
         item {
-            ElevatedCard(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceBright,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingsCard {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("深浅模式", style = MaterialTheme.typography.labelLarge)
+                    val modes = ThemeModeOption.supported
+                    val selectedMode = if (settings.mode in modes) settings.mode else ThemeModeOption.Light
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        ThemeModeOption.entries.forEachIndexed { index, mode ->
+                        modes.forEachIndexed { index, mode ->
                             SegmentedButton(
-                                selected = settings.mode == mode,
+                                selected = selectedMode == mode,
                                 onClick = { store.update { it.copy(mode = mode) } },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeModeOption.entries.size),
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
                                 label = { Text(mode.label) },
                             )
                         }
+                    }
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        Text("Android 10 以下不提供跟随系统选项", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
         item {
-            ElevatedCard(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceBright,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    var expanded by remember { mutableStateOf(false) }
-                    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-                        OutlinedTextField(
-                            value = settings.palette.label,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("配色风格") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                        )
-                        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            PaletteOption.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.label) },
-                                    onClick = {
-                                        store.update { it.copy(palette = option) }
-                                        expanded = false
-                                    },
+            SettingsCard {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("配色", style = MaterialTheme.typography.labelLarge)
+                    DropdownSetting("配色风格", settings.palette.label, PaletteOption.entries.map { it.label }) { index ->
+                        store.update { it.copy(palette = PaletteOption.entries[index]) }
+                    }
+                    val specs = settings.palette.supportedSpecs
+                    DropdownSetting("色彩规范", settings.palette.effectiveSpec(settings.colorSpec).label, specs.map { it.label }) { index ->
+                        store.update { it.copy(colorSpec = specs[index]) }
+                    }
+                    DropdownSetting("对比度", settings.contrast.label, ContrastOption.entries.map { it.label }) { index ->
+                        store.update { it.copy(contrast = ContrastOption.entries[index]) }
+                    }
+                    Text("种子色", style = MaterialTheme.typography.labelLarge)
+                    SeedColors.chunked(8).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { color ->
+                                Box(
+                                    Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                        .then(if (settings.seedColor == color) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                                        .clickable { store.update { it.copy(seedColor = color) } },
                                 )
                             }
                         }
                     }
-                    Text("种子色", style = MaterialTheme.typography.labelLarge)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        SeedColors.forEach { color ->
-                            Box(
-                                Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                                    .then(
-                                        if (settings.seedColor == color) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier
-                                    )
-                                    .clickable { store.update { it.copy(seedColor = color) } },
-                            )
-                        }
-                    }
+                    val dynamicActive = settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                     Text(
-                        "动态取色开启时，配色风格和种子色不生效",
+                        if (dynamicActive) "动态取色已开启（Android 12+），以上配色暂不生效"
+                        else "当前配色：${settings.palette.label} · ${settings.palette.effectiveSpec(settings.colorSpec).label} · ${settings.contrast.label}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     HorizontalDivider()
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("动态取色", style = MaterialTheme.typography.bodyLarge)
-                            Text("跟随系统壁纸颜色（Android 12+）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = settings.dynamicColor,
-                            onCheckedChange = { checked -> store.update { it.copy(dynamicColor = checked) } },
-                            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                        )
+                    SettingSwitchRow("动态取色", "跟随系统壁纸颜色（Android 12+）", settings.dynamicColor, enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) { checked ->
+                        store.update { it.copy(dynamicColor = checked) }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("纯黑模式", style = MaterialTheme.typography.bodyLarge)
-                            Text("深色模式下背景使用纯黑", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = settings.amoled,
-                            onCheckedChange = { checked -> store.update { it.copy(amoled = checked) } },
-                        )
+                    SettingSwitchRow("纯黑模式（推荐 OLED）", "深色模式下背景使用纯黑，推荐 OLED 屏开启", settings.amoled) { checked ->
+                        store.update { it.copy(amoled = checked) }
                     }
                 }
             }
         }
         item { SectionTitle("网关") }
         item {
-            ElevatedCard(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceBright,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SettingsCard {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     InfoRow("API 地址", "${Core.baseUrl()}/v1", copyable = true)
-                    InfoRow("端口", Core.port().toString())
+                    InfoRow("监听地址", "127.0.0.1:${Core.port()} · 仅本机")
                     InfoRow("审核重试", "2 次")
                     InfoRow("核心", "Rust + JNI")
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                try { context.startActivity(intent) } catch (_: Exception) {}
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) { Text("应用信息") }
-                        OutlinedButton(
-                            onClick = {
-                                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                try { context.startActivity(intent) } catch (_: Exception) {}
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) { Text("电池优化") }
+                    HorizontalDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text("电池优化", style = MaterialTheme.typography.bodyLarge)
+                            Text(if (batteryIgnoring) "已忽略电池优化，后台保活更稳定" else "尚未关闭，系统可能限制后台运行", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (batteryIgnoring) Text("已开启", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        else TextButton(onClick = onRequestBattery) { Text("请求关闭") }
                     }
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            try { context.startActivity(intent) } catch (_: Exception) {}
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("应用信息") }
                 }
             }
         }
         item { SectionTitle("关于") }
         item {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceBright,
+                modifier = Modifier.fillMaxWidth().clickable { showAbout = true },
             ) {
-                Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    "yike2api 0.4.0 · Rust 核心 + JNI · Material 3 Expressive",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(52.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("yike2api", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("版本 0.4.0 · Rust 核心 0.2.0", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Material 3 Expressive · 仅供学习与协议研究", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                }
             }
         }
     }
+    if (showAbout) AboutSheet(onDismiss = { showAbout = false })
 }
 
 @Composable
@@ -757,60 +883,123 @@ private fun EmptyState(icon: ImageVector, title: String, subtitle: String) {
 @Composable
 private fun LoginSheet(state: GatewayUiState, onStart: () -> Unit, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
     val login = state.login
     val success = state.loginMessage == "登录成功"
+    val qrData = login?.qrData
+    val bitmap = remember(qrData) { qrData?.let { makeQrBitmap(it) } }
+    var savedUri by remember(qrData) { mutableStateOf<String?>(null) }
+    fun saveQr(): String? {
+        val b = bitmap ?: return null
+        val uri = saveQrToGallery(context, b)
+        if (uri != null) { savedUri = uri; Toast.makeText(context, "二维码已保存到相册 Pictures/yike2api", Toast.LENGTH_SHORT).show() }
+        else Toast.makeText(context, "保存二维码失败，请检查存储权限", Toast.LENGTH_SHORT).show()
+        return uri
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp).imePadding(),
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 28.dp).imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("扫码登录", style = MaterialTheme.typography.headlineSmall)
+            Text("添加希沃账号", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(6.dp))
             Text(
-                "用希沃 App 或微信扫码，并在手机上确认",
+                "方式一：保存二维码后用希沃白板扫一扫；方式二：直接打开登录链接并用微信确认。从外部应用返回本应用后会自动删除二维码。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(18.dp))
-            val qrData = login?.qrData
-            if (qrData != null) {
-                val bitmap = remember(qrData) { makeQrBitmap(qrData) }
-                if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "登录二维码",
-                        modifier = Modifier
-                            .size(240.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Color.White)
-                            .padding(12.dp),
-                    )
-                }
+            Spacer(Modifier.height(14.dp))
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "登录二维码",
+                    modifier = Modifier.size(220.dp).clip(RoundedCornerShape(24.dp)).background(Color.White).padding(12.dp),
+                )
+                Spacer(Modifier.height(10.dp))
             }
-            Spacer(Modifier.height(12.dp))
             Text(
-                state.loginMessage.ifEmpty { "点击下方按钮获取二维码" },
+                state.loginMessage.ifEmpty { if (login == null) "点击下方按钮获取二维码" else "等待扫码" },
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(18.dp))
-            Button(
-                onClick = { if (success) onDismiss() else onStart() },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (!success) {
+            Spacer(Modifier.height(14.dp))
+            if (success) {
+                Button(
+                    onClick = { savedUri?.let { deleteQrUri(context, it) }; savedUri = null; onDismiss() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("完成") }
+            } else if (login == null) {
+                Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.QrCodeScanner, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
+                    Text("获取登录二维码")
                 }
-                Text(
-                    when {
-                        success -> "完成"
-                        login == null -> "获取登录二维码"
-                        else -> "刷新二维码"
-                    }
-                )
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val uri = savedUri ?: saveQr()
+                            markQrAwaitingReturn(context, uri)
+                            val link = qrData ?: ""
+                            if (openSeewoWhiteboard(context)) {
+                                Toast.makeText(context, "已打开希沃白板，请进入扫一扫", Toast.LENGTH_SHORT).show()
+                            } else if (openLoginInBrowser(context, link)) {
+                                Toast.makeText(context, "未找到希沃白板，已直接打开登录链接", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    ) { Text("希沃白板扫码", maxLines = 1) }
+                    OutlinedButton(
+                        onClick = {
+                            markQrAwaitingReturn(context, savedUri)
+                            val result = openLoginInWeChat(context, qrData ?: "")
+                            val msg = when (result) { "wechat" -> "已用微信打开登录链接"; "browser" -> "未找到微信，已用浏览器打开登录链接"; else -> "登录链接已复制" }
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    ) { Text("微信打开", maxLines = 1) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { savedUri?.let { deleteQrUri(context, it); savedUri = null }; saveQr() },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    ) { Text("保存二维码", maxLines = 1) }
+                    OutlinedButton(
+                        onClick = {
+                            markQrAwaitingReturn(context, savedUri)
+                            val opened = openLoginInBrowser(context, qrData ?: "")
+                            if (opened) Toast.makeText(context, "已直接打开登录链接", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    ) { Text("直接打开链接", maxLines = 1) }
+                }
+                TextButton(onClick = { savedUri?.let { deleteQrUri(context, it); savedUri = null }; onStart() }) { Text("刷新二维码") }
             }
         }
+    }
+}
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    return pm.isIgnoringBatteryOptimizations(context.packageName)
+}
+
+private fun requestIgnoreBatteryOptimization(context: Context) {
+    if (isIgnoringBatteryOptimizations(context)) return
+    try {
+        context.startActivity(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    } catch (_: Exception) {
+        try {
+            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {}
     }
 }
 
