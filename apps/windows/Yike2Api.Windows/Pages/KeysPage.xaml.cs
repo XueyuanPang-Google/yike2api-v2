@@ -34,6 +34,7 @@ public sealed partial class KeysPage : Page
     private async void KeyAuthSwitch_Toggled(object sender, RoutedEventArgs e)
     {
         if (_loading || _vm is null) return;
+        if (_vm.KeyAuthEnabled == KeyAuthSwitch.IsOn) return;
         _vm.KeyAuthEnabled = KeyAuthSwitch.IsOn;
         await _vm.RestartIfRunningAsync();
         ShowStatus(_vm.KeyAuthEnabled ? "已启用 API Key 鉴权" : "已关闭 API Key 鉴权", _vm.IsRunning ? "已重启网关并生效" : "下次启动网关时生效");

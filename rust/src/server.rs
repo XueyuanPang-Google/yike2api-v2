@@ -85,7 +85,7 @@ impl AppState {
             "accounts": list,
             "accountCount": account_count,
             "savedAt": saved_at,
-            "apiKeyConfigured": !self.cfg.api_key.is_empty(),
+            "apiKeyConfigured": !configured_api_keys(&self.cfg).is_empty(),
             "apiKeyCount": configured_api_keys(&self.cfg).len(),
             "baseUrl": format!("http://{}/v1", host_value),
             "defaultModel": default_model,

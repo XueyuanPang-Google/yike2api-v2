@@ -207,6 +207,11 @@ function Dump-UiTree([System.Windows.Automation.AutomationElement]$root) {
     } catch { Write-Log ("UIA dump failed: " + $_.Exception.Message) }
 }
 
+function Set-ElementValue([System.Windows.Automation.AutomationElement]$el, [string]$value) {
+    $pattern = $el.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    $pattern.SetValue($value)
+}
+
 function Start-App([string]$exePath, [string]$exeDir) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $exePath
@@ -244,6 +249,15 @@ function Test-GatewayAuth([string]$prefix) {
     Write-Log ("auth with generated sk key: HTTP $code2 body=$body2")
     if ($body1 -notmatch 'invalid_api_key') { throw "request without api key was not rejected with invalid_api_key: $body1" }
     if ($body2 -match 'invalid_api_key') { throw "generated sk key was rejected by the gateway: $body2" }
+    return $testKey
+}
+
+function Test-GatewayKey([string]$key) {
+    $file = Join-Path $OutDir "extra-key-models.json"
+    $code = & curl.exe -s -o $file -w '%{http_code}' -H "Authorization: Bearer $key" 'http://127.0.0.1:8789/v1/models'
+    $body = Get-Content $file -Raw -Encoding UTF8
+    Write-Log ("auth with newly created key: HTTP $code body=$body")
+    if ($body -match 'invalid_api_key') { throw "newly created sk key was rejected by the gateway: $body" }
 }
 
 $exitCode = 1
@@ -307,6 +321,29 @@ try {
         Write-Log ("api key page: default key card found=" + ($keyCard -ne $null) + " newKeyButton=" + ((Find-ById $script:Root "NewKeyButton") -ne $null))
         if ($keyCard -eq $null) { throw "default API key card not shown on Keys page" }
         [void](Save-Screenshot $hwnd (Join-Path $OutDir "05-keys.png"))
+        $newBtn = Wait-ForId $script:Root "NewKeyButton" 10
+        if ($newBtn -eq $null) { throw "NewKeyButton not found" }
+        Invoke-Element $newBtn
+        Start-Sleep -Milliseconds 1200
+        $nameBox = $null
+        $deadline = (Get-Date).AddSeconds(10)
+        while ((Get-Date) -lt $deadline -and $nameBox -eq $null) { $nameBox = Find-Anywhere "NewKeyNameBox"; if ($nameBox -eq $null) { Start-Sleep -Milliseconds 300 } }
+        if ($nameBox -eq $null) { throw "NewKey dialog did not open" }
+        Set-ElementValue $nameBox "smoke-key"
+        $createBtn = $null
+        $deadline = (Get-Date).AddSeconds(10)
+        while ((Get-Date) -lt $deadline -and $createBtn -eq $null) { $createBtn = Find-Name-Anywhere "创建"; if ($createBtn -eq $null) { Start-Sleep -Milliseconds 300 } }
+        if ($createBtn -eq $null) { throw "Create button in NewKey dialog not found" }
+        Invoke-Element $createBtn
+        Start-Sleep -Seconds 4
+        $newCard = Find-ByName $script:Root "smoke-key"
+        Write-Log ("new api key card created=" + ($newCard -ne $null))
+        if ($newCard -eq $null) { throw "newly created API key card was not shown" }
+        $keysNow = Get-Content $keysFile -Raw | ConvertFrom-Json
+        $newKey = ($keysNow.keys | Where-Object { $_.name -eq 'smoke-key' } | Select-Object -First 1).key
+        if (-not $newKey) { throw "new key was not persisted to sk-keys.json" }
+        Test-GatewayKey $newKey
+        [void](Save-Screenshot $hwnd (Join-Path $OutDir "05b-keys-created.png"))
     } else { throw "could not navigate to NavKeys" }
 
     # About + privacy dialog
