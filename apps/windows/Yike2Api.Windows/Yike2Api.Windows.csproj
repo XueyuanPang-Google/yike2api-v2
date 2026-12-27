@@ -21,6 +21,9 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <PackageReference Include="QRCoder" Version="1.10.0" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup Condition="Exists('..\..\..\bin\yike2api.dll')">
     <Content Include="..\..\..\bin\yike2api.dll" Link="yike2api.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -23,6 +23,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _modelFilter = "";
     private BitmapImage? _loginQrImage;
     private string _theme = "System";
+    private string _navigationStyle = "Left";
 
     public ObservableCollection<AccountView> Accounts { get; } = [];
     public ObservableCollection<ModelView> Models { get; } = [];
@@ -43,23 +44,62 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public string NavigationStyle
+    {
+        get => _navigationStyle;
+        set
+        {
+            if (_navigationStyle == value) return;
+            _navigationStyle = value == "Top" ? "Top" : "Left";
+            ApplicationData.Current.LocalSettings.Values["navigationStyle"] = _navigationStyle;
+            OnPropertyChanged();
+        }
+    }
+
     public bool IsRunning
     {
         get => _isRunning;
-        private set { if (_isRunning == value) return; _isRunning = value; OnPropertyChanged(); OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(CanStart)); }
+        private set { if (_isRunning == value) return; _isRunning = value; NotifyStatus(); }
     }
 
     public bool IsStarting
     {
         get => _isStarting;
-        private set { if (_isStarting == value) return; _isStarting = value; OnPropertyChanged(); OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(CanStart)); }
+        private set { if (_isStarting == value) return; _isStarting = value; NotifyStatus(); }
+    }
+
+    private void NotifyStatus()
+    {
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(CanStart));
+        OnPropertyChanged(nameof(CanToggle));
+        OnPropertyChanged(nameof(PrimaryActionText));
     }
 
     public bool CanStart => !IsRunning && !IsStarting;
+    public bool CanToggle => !IsStarting;
+    public string PrimaryActionText => IsStarting ? "启动中…" : IsRunning ? "停止网关" : "启动网关";
     public string StatusText => IsStarting ? "启动中…" : IsRunning ? "运行中" : "未运行";
-    public string Version { get => _version; private set { if (_version == value) return; _version = value; OnPropertyChanged(); } }
+    public string Version
+    {
+        get => _version;
+        private set
+        {
+            if (_version == value) return;
+            _version = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(VersionSummary));
+        }
+    }
     public int AccountCount => Accounts.Count;
     public int ModelCount => Models.Count;
+    public string AccountSummary => $"账号 {Accounts.Count}";
+    public string ModelSummary => $"模型 {Models.Count}";
+    public string VersionSummary => string.IsNullOrEmpty(Version) ? "版本 —" : $"版本 {Version}";
+    public bool HasAccounts => Accounts.Count > 0;
+    public bool HasModels => Models.Count > 0;
+    public bool HasFilteredModels => FilteredModels.Count > 0;
+    public string ModelFilter => _modelFilter;
 
     public string ErrorMessage
     {
@@ -84,6 +124,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (ApplicationData.Current.LocalSettings.Values["theme"] is string saved && !string.IsNullOrEmpty(saved))
         {
             _theme = saved;
+        }
+        if (ApplicationData.Current.LocalSettings.Values["navigationStyle"] is string savedNav && !string.IsNullOrEmpty(savedNav))
+        {
+            _navigationStyle = savedNav == "Top" ? "Top" : "Left";
         }
     }
 
@@ -141,8 +185,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Accounts.Clear();
         Models.Clear();
         FilteredModels.Clear();
-        OnPropertyChanged(nameof(AccountCount));
-        OnPropertyChanged(nameof(ModelCount));
+        NotifyAccounts();
+        NotifyModels();
+        OnPropertyChanged(nameof(HasFilteredModels));
         LoginQrImage = null;
         _loginId = "";
         LoginMessage = "";
@@ -167,14 +212,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
             {
                 Accounts.Clear();
                 foreach (var item in next) Accounts.Add(item);
-                OnPropertyChanged(nameof(AccountCount));
+                NotifyAccounts();
             }
             if (Models.Count == 0)
             {
                 var models = await _client.GetModelsAsync();
                 Models.Clear();
                 foreach (var m in models) Models.Add(m);
-                OnPropertyChanged(nameof(ModelCount));
+                NotifyModels();
                 ApplyFilter();
             }
             if (!string.IsNullOrEmpty(_loginId))
@@ -195,6 +240,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public async Task StartLoginAsync()
     {
+        if (!IsRunning)
+        {
+            LoginMessage = "请先启动网关，再获取登录二维码";
+            return;
+        }
         try
         {
             var view = await _client.StartLoginAsync();
@@ -265,7 +315,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public void SetModelFilter(string query)
     {
         _modelFilter = query ?? "";
+        OnPropertyChanged(nameof(ModelFilter));
         ApplyFilter();
+    }
+
+    private void NotifyAccounts()
+    {
+        OnPropertyChanged(nameof(AccountCount));
+        OnPropertyChanged(nameof(AccountSummary));
+        OnPropertyChanged(nameof(HasAccounts));
+    }
+
+    private void NotifyModels()
+    {
+        OnPropertyChanged(nameof(ModelCount));
+        OnPropertyChanged(nameof(ModelSummary));
+        OnPropertyChanged(nameof(HasModels));
     }
 
     private void ApplyFilter()
@@ -278,6 +343,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 FilteredModels.Add(model);
             }
         }
+        OnPropertyChanged(nameof(HasFilteredModels));
     }
 
     private static BitmapImage? MakeQrImage(string? text)

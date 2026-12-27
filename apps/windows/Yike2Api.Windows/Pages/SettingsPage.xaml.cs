@@ -21,14 +21,21 @@ public sealed partial class SettingsPage : Page
         _vm = e.Parameter as MainViewModel;
         DataContext = _vm;
         _loading = true;
-        ThemeButtons.SelectedIndex = _vm?.Theme switch { "Light" => 1, "Dark" => 2, _ => 0 };
+        ThemeBox.SelectedIndex = _vm?.Theme switch { "Light" => 0, "Dark" => 1, _ => 2 };
+        NavigationBox.SelectedIndex = _vm?.NavigationStyle == "Top" ? 1 : 0;
         _loading = false;
     }
 
-    private void ThemeButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || _vm is null) return;
-        _vm.Theme = ThemeButtons.SelectedIndex switch { 1 => "Light", 2 => "Dark", _ => "System" };
+        if ((ThemeBox.SelectedItem as ComboBoxItem)?.Tag is string tag) _vm.Theme = tag;
+    }
+
+    private void NavigationBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || _vm is null) return;
+        if ((NavigationBox.SelectedItem as ComboBoxItem)?.Tag is string tag) _vm.NavigationStyle = tag;
     }
 
     private void CopyApi_Click(object sender, RoutedEventArgs e)
@@ -45,7 +52,7 @@ public sealed partial class SettingsPage : Page
         try
         {
             Directory.CreateDirectory(_vm.DataDir);
-            Process.Start(new ProcessStartInfo("explorer.exe", _vm.DataDir) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_vm.DataDir}\"") { UseShellExecute = true });
         }
         catch
         {

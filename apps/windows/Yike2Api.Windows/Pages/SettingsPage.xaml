@@ -2,41 +2,130 @@
     x:Class="Yike2Api.Windows.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer>
-        <StackPanel MaxWidth="1000" Padding="32" Spacing="20">
-            <TextBlock Text="设置" Style="{StaticResource TitleTextBlockStyle}" />
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock
+            x:Name="PageHeader"
+            MaxWidth="1064"
+            Margin="36,24,36,0"
+            HorizontalAlignment="Left"
+            AutomationProperties.HeadingLevel="Level1"
+            Style="{StaticResource TitleTextBlockStyle}"
+            Text="设置" />
+        <ScrollViewer Grid.Row="1" Padding="36,0,36,0" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto">
+            <Border HorizontalAlignment="Left">
+                <StackPanel MaxWidth="1064" Spacing="4">
+                    <StackPanel.ChildrenTransitions>
+                        <RepositionThemeTransition />
+                    </StackPanel.ChildrenTransitions>
 
-            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="12" Padding="20">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="外观" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="主题" Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <RadioButtons x:Name="ThemeButtons" SelectionChanged="ThemeButtons_SelectionChanged">
-                        <x:String>跟随系统</x:String>
-                        <x:String>浅色</x:String>
-                        <x:String>深色</x:String>
-                    </RadioButtons>
+                    <TextBlock Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" Text="外观与行为" />
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon FontSize="16" Glyph="&#xE790;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="应用主题" />
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="选择应用要显示的主题" />
+                            </StackPanel>
+                            <ComboBox x:Name="ThemeBox" Grid.Column="2" Width="180" VerticalAlignment="Center" SelectionChanged="ThemeBox_SelectionChanged">
+                                <ComboBoxItem Content="浅色" Tag="Light" />
+                                <ComboBoxItem Content="深色" Tag="Dark" />
+                                <ComboBoxItem Content="跟随系统" Tag="System" />
+                            </ComboBox>
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon FontSize="16" Glyph="&#xF594;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="导航样式" />
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="与 WinUI Gallery 一样支持左侧和顶部导航" />
+                            </StackPanel>
+                            <ComboBox x:Name="NavigationBox" Grid.Column="2" Width="180" VerticalAlignment="Center" SelectionChanged="NavigationBox_SelectionChanged">
+                                <ComboBoxItem Content="左侧" Tag="Left" />
+                                <ComboBoxItem Content="顶部" Tag="Top" />
+                            </ComboBox>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" Text="网关" />
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon FontSize="16" Glyph="&#xE774;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="API 地址" />
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding ApiUrl}" FontFamily="Consolas" />
+                            </StackPanel>
+                            <Button Grid.Column="2" VerticalAlignment="Center" Click="CopyApi_Click" Content="复制" MinWidth="100" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon FontSize="16" Glyph="&#xE8B7;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="数据目录" />
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding DataDir}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button Grid.Column="2" VerticalAlignment="Center" Click="OpenDataDir_Click" Content="打开" MinWidth="100" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon FontSize="16" Glyph="&#xE7E8;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="核心与端口" />
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="127.0.0.1:8789 · Rust 核心 + WinUI 3 · 审核重试 2 次" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="进程内 P/Invoke" />
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" Text="关于" />
+                    <Border Margin="0,0,0,36" Style="{StaticResource SettingsCardStyle}">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Image Width="28" Height="28" VerticalAlignment="Center" Source="/Assets/logo.png" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="yike2api" />
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="版本 0.4.0 · Rust 核心 + WinUI 3 · 仅用于本机学习与协议研究" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="WinUI Gallery 风格" />
+                        </Grid>
+                    </Border>
                 </StackPanel>
             </Border>
-
-            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="12" Padding="20">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="网关" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="{Binding ApiUrl}" FontFamily="Consolas" Style="{StaticResource BodyTextBlockStyle}" />
-                    <TextBlock Text="核心：Rust + JNI · 审核重试：2 次 · 端口：8789" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button Content="复制 API 地址" Click="CopyApi_Click" />
-                        <Button Content="打开数据目录" Click="OpenDataDir_Click" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="12" Padding="20">
-                <StackPanel Spacing="6">
-                    <TextBlock Text="关于" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="yike2api 0.4.0 · Rust 核心 + WinUI 3" Style="{StaticResource BodyTextBlockStyle}" />
-                    <TextBlock Text="仅用于本机学习与协议研究" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
-            </Border>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </Grid>
 </Page>

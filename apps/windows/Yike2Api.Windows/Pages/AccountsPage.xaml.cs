@@ -22,9 +22,6 @@ public sealed partial class AccountsPage : Page
     private async void DeleteButton_Click(object sender, RoutedEventArgs e)
     {
         if (_vm is null) return;
-        if ((sender as FrameworkElement)?.Tag is string id)
-        {
-            await _vm.DeleteAccountAsync(id);
-        }
+        if ((sender as FrameworkElement)?.Tag is string id) await _vm.DeleteAccountAsync(id);
     }
 }

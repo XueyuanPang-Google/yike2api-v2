@@ -17,6 +17,7 @@ public sealed class AccountView
         "disabled" => "已停用",
         _ => string.IsNullOrEmpty(Status) ? "未知" : Status,
     };
+    public string CardSubtitle => $"{StatusLabel} · {Subtitle}";
 }
 
 public sealed class ModelView
