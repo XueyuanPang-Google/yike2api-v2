@@ -76,17 +76,17 @@ jobs:
       - name: Package Windows app
         shell: pwsh
         run: |
-          Compress-Archive -Path 'apps/windows/Yike2Api.Windows/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/*' -DestinationPath 'yike2api-windows-0.4.0.zip' -Force
-          (Get-FileHash 'yike2api-windows-0.4.0.zip' -Algorithm SHA256).Hash | Out-File -Encoding ascii 'yike2api-windows-0.4.0.sha256'
+          Compress-Archive -Path 'apps/windows/Yike2Api.Windows/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/*' -DestinationPath 'yike2api-windows-0.4.1.zip' -Force
+          (Get-FileHash 'yike2api-windows-0.4.1.zip' -Algorithm SHA256).Hash | Out-File -Encoding ascii 'yike2api-windows-0.4.1.sha256'
       - name: Publish Windows release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          if (-not (gh release view windows-v0.4.0 --repo ${{ github.repository }} 2>$null)) {
-            gh release create windows-v0.4.0 --repo ${{ github.repository }} --title 'Windows 0.4.0 (WinUI 3)' --notes 'WinUI 3 redesign: Mica backdrop, NavigationView pages, theme settings, QR login. Requires .NET 10 Desktop Runtime.'
+          if (-not (gh release view windows-v0.4.1 --repo ${{ github.repository }} 2>$null)) {
+            gh release create windows-v0.4.1 --repo ${{ github.repository }} --title 'Windows 0.4.1 (WinUI 3)' --notes 'Fix QR login deadlock: QR image loading no longer blocks the UI thread (BitmapImage.SetSourceAsync is now awaited), and the login link is available even if QR rendering fails. Requires .NET 10 Desktop Runtime.'
           }
-          gh release upload windows-v0.4.0 'yike2api-windows-0.4.0.zip' 'yike2api-windows-0.4.0.sha256' --repo ${{ github.repository }} --clobber
+          gh release upload windows-v0.4.1 'yike2api-windows-0.4.1.zip' 'yike2api-windows-0.4.1.sha256' --repo ${{ github.repository }} --clobber
 
   android:
     runs-on: ubuntu-latest

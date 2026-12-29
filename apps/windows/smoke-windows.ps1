@@ -124,6 +124,34 @@ function Find-Name-Anywhere([string]$name) {
     return $null
 }
 
+function Find-ButtonByName-Anywhere([string]$name) {
+    $nameCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $name)
+    $typeCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+    $cond = New-Object System.Windows.Automation.AndCondition($nameCond, $typeCond)
+    $procCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $script:Proc.Id)
+    $tops = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $procCond)
+    foreach ($top in $tops) {
+        $hit = $top.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+        if ($hit -ne $null) { return $hit }
+    }
+    return $null
+}
+
+function Find-TextByPrefix-Anywhere([string]$prefix) {
+    $procCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $script:Proc.Id)
+    $tops = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $procCond)
+    foreach ($top in $tops) {
+        try {
+            $all = $top.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+            foreach ($item in $all) {
+                $nm = $item.Current.Name
+                if ($nm -like ($prefix + '*')) { return $nm }
+            }
+        } catch { }
+    }
+    return $null
+}
+
 function Wait-ForId([System.Windows.Automation.AutomationElement]$root, [string]$id, [int]$seconds) {
     $deadline = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $deadline) {
@@ -293,6 +321,42 @@ try {
     Write-Log "gateway state = 运行中"
     Start-Sleep -Milliseconds 600
     [void](Save-Screenshot $hwnd (Join-Path $OutDir "02-running.png"))
+
+    # QR login dialog regression: clicking 获取登录二维码 must not deadlock the UI thread
+    $qrTile = Find-ButtonByName-Anywhere "扫码登录"
+    if ($qrTile -eq $null) { throw "扫码登录 tile button not found" }
+    Invoke-Element $qrTile
+    $qrButton = $null
+    $deadline = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $deadline -and $qrButton -eq $null) {
+        $qrButton = Find-ButtonByName-Anywhere "获取登录二维码"
+        if ($qrButton -eq $null) { Start-Sleep -Milliseconds 300 }
+    }
+    if ($qrButton -eq $null) { throw "QR login dialog did not open" }
+    Invoke-Element $qrButton
+    $qrReady = $false
+    $qrFailed = $null
+    $deadline = (Get-Date).AddSeconds(45)
+    while ((Get-Date) -lt $deadline) {
+        $openBtn = Find-Anywhere "OpenWeChatLoginButton"
+        if ($openBtn -ne $null -and $openBtn.Current.IsEnabled) { $qrReady = $true; break }
+        $qrFailed = Find-TextByPrefix-Anywhere "获取二维码失败"
+        if (-not $qrFailed) { $qrFailed = Find-TextByPrefix-Anywhere "二维码生成失败" }
+        if (-not $qrFailed) { $qrFailed = Find-TextByPrefix-Anywhere "创建登录会话失败" }
+        if ($qrFailed) { break }
+        Start-Sleep -Milliseconds 400
+    }
+    [void](Save-Screenshot $hwnd (Join-Path $OutDir "02b-qr-login.png"))
+    if ($qrReady) {
+        Write-Log "QR login: QR ready and login link buttons enabled"
+    } elseif ($qrFailed) {
+        Write-Log ("WARN: QR login upstream failed but UI stayed responsive: " + $qrFailed)
+    } else {
+        throw "QR login dialog hung after clicking 获取登录二维码"
+    }
+    $closeQr = Find-ButtonByName-Anywhere "关闭"
+    if ($closeQr -ne $null) { Invoke-Element $closeQr } else { Send-Escape }
+    Start-Sleep -Milliseconds 900
     Test-GatewayAuth "run1"
     $listen1 = Get-ListenAddresses
     Write-Log "listen addresses (default, expect 127.0.0.1): $listen1"

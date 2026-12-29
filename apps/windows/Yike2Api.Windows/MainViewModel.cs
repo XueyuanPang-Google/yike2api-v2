@@ -545,8 +545,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
             _loginId = view.Id;
             LoginMessage = string.IsNullOrEmpty(view.Message) ? "等待扫码" : view.Message;
-            LoginQrImage = MakeQrImage(view.QrData);
             SetLoginUrl(string.IsNullOrEmpty(view.QrData) ? view.QrDataUrl : view.QrData);
+            var qrImage = await MakeQrImageAsync(view.QrData);
+            if (qrImage is null && !string.IsNullOrWhiteSpace(view.QrData))
+            {
+                LoginMessage = "二维码生成失败，请复制下方登录链接在微信中打开";
+            }
+            LoginQrImage = qrImage;
         }
         catch (Exception ex)
         {
@@ -671,7 +676,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(HasFilteredModels));
     }
 
-    private static BitmapImage? MakeQrImage(string? text)
+    private static async Task<BitmapImage?> MakeQrImageAsync(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         try
@@ -684,11 +689,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
             using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
             {
                 writer.WriteBytes(png);
-                writer.StoreAsync().AsTask().GetAwaiter().GetResult();
+                await writer.StoreAsync();
                 writer.DetachStream();
             }
             stream.Seek(0);
-            bitmap.SetSourceAsync(stream).AsTask().GetAwaiter().GetResult();
+            await bitmap.SetSourceAsync(stream);
             return bitmap;
         }
         catch
