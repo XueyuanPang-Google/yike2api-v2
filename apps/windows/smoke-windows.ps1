@@ -468,13 +468,17 @@ try {
             $keysObj2 | ConvertTo-Json -Depth 5 | Set-Content -Path $keysPath2 -Encoding UTF8
         }
     }
-    Set-Content -Path $uiSettings -Encoding UTF8 -Value '{"theme":"System","navigationStyle":"Left","bindAll":true,"moderationRetry":0,"keyAuthEnabled":true}'
+    Set-Content -Path $uiSettings -Encoding UTF8 -Value '{"theme":"System","navigationStyle":"Left","bindAll":true,"moderationRetry":0}'
     $hwnd2 = Start-App $exePath $exeDir
     Start-Sleep -Seconds 2
     $button2 = Wait-ForId $script:Root "PrimaryActionButton" 20
     if ($button2 -eq $null) { throw "PrimaryActionButton not found on second launch" }
     Invoke-Element $button2
-    if (-not (Wait-ForStatus $script:Root "运行中" $StateTimeoutSec)) { throw "gateway did not reach 运行中 on second launch" }
+    if (-not (Wait-ForStatus $script:Root "运行中" $StateTimeoutSec)) {
+        $errTexts = @(Find-TextByPrefix-Anywhere "拒绝启动") + @(Find-TextByPrefix-Anywhere "启动失败")
+        Write-Log ("second launch error: " + ($errTexts -join " | "))
+        throw "gateway did not reach 运行中 on second launch"
+    }
     Start-Sleep -Milliseconds 800
     $listen2 = Get-ListenAddresses
     Write-Log "listen addresses (bindAll, expect 0.0.0.0): $listen2"
