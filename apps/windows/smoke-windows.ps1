@@ -1,4 +1,4 @@
-﻿param(
+param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [string]$OutDir = "artifacts/smoke",
     [int]$StartupTimeoutSec = 60,
@@ -455,7 +455,20 @@ try {
 
     # ---------- run 2: persisted 0.0.0.0 binding ----------
     New-Item -ItemType Directory -Force -Path $appData | Out-Null
-    Set-Content -Path $uiSettings -Encoding UTF8 -Value '{"theme":"System","navigationStyle":"Left","bindAll":true,"moderationRetry":2}'
+    # v2 Rust core refuses non-loopback binding without an API key; ensure a key exists
+    # before switching to 0.0.0.0 so the smoke test matches the new safety baseline.
+    $keysPath2 = Join-Path $appData 'sk-keys.json'
+    if (-not (Test-Path $keysPath2)) {
+        Set-Content -Path $keysPath2 -Encoding UTF8 -Value '{"keys":[{"name":"lan-smoke","key":"sk-yike-lan-smoke","enabled":true}]}'
+    } else {
+        $keysObj2 = Get-Content $keysPath2 -Raw | ConvertFrom-Json
+        $enabled2 = @($keysObj2.keys | Where-Object { $_.enabled -and $_.key })
+        if ($enabled2.Count -eq 0) {
+            $keysObj2.keys += [pscustomobject]@{ name = 'lan-smoke'; key = 'sk-yike-lan-smoke'; enabled = $true }
+            $keysObj2 | ConvertTo-Json -Depth 5 | Set-Content -Path $keysPath2 -Encoding UTF8
+        }
+    }
+    Set-Content -Path $uiSettings -Encoding UTF8 -Value '{"theme":"System","navigationStyle":"Left","bindAll":true,"moderationRetry":0,"keyAuthEnabled":true}'
     $hwnd2 = Start-App $exePath $exeDir
     Start-Sleep -Seconds 2
     $button2 = Wait-ForId $script:Root "PrimaryActionButton" 20
