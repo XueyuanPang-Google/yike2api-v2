@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [string]$OutDir = "artifacts/smoke",
     [int]$StartupTimeoutSec = 60,
