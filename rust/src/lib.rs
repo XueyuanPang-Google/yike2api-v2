@@ -6,6 +6,9 @@
 
 pub mod accounts;
 pub mod aggregate;
+pub mod attribution;
+pub mod risk_guard;
+pub mod updater;
 pub mod auth;
 pub mod config;
 pub mod ffi;
@@ -94,8 +97,10 @@ pub fn start(config_json: &str) -> Result<(), String> {
     }
 
     let cfg = Config::from_json(config_json)?;
+    cfg.ensure_bind_safe()?;
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<Arc<AppState>, String>>();
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    let shutdown_poll_rx = shutdown_tx.subscribe();
     let cfg_thread = cfg.clone();
 
     let thread = std::thread::Builder::new()
@@ -134,6 +139,14 @@ pub fn start(config_json: &str) -> Result<(), String> {
                 let app = server::router(state.clone());
                 // 端口已经绑定成功，通知 start() 返回。
                 let _ = ready_tx.send(Ok(state.clone()));
+                if cfg_thread.update_check_on_start {
+                    let http = crate::build_http_client().ok();
+                    if let Some(http) = http {
+                        let guard = state.upstream.risk_guard();
+                        crate::updater::check_once(&http, &cfg_thread, &guard).await;
+                        crate::updater::spawn_poller(http, cfg_thread, guard, shutdown_poll_rx);
+                    }
+                }
 
                 // 收到 stop 信号后开始 graceful shutdown；最多等 3 秒，超时直接丢弃服务 future 强制关闭。
                 let mut graceful_rx = shutdown_rx.clone();

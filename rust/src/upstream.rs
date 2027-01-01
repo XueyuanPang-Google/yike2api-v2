@@ -10,10 +10,13 @@ use reqwest::{Method, Response, StatusCode};
 use serde_json::{json, Map, Value};
 
 use crate::accounts::{Account, AccountStore};
+use crate::attribution;
 use crate::config::{join_url, Config};
-use crate::first_non_empty;
+use crate::risk_guard::{is_risk_banned, RiskGuard};
 
-pub const DESKTOP_USER_AGENT: &str = "Yike/1.0.1.3167 (Windows NT 10.0; Win64; x64)";
+/// Official 4243 desktop model-gateway outbound requests do NOT set a custom User-Agent;
+/// they rely on Electron's default UA and send X-Client-Version instead.
+pub const DESKTOP_USER_AGENT: &str = "";
 const MODELS_CACHE_TTL: Duration = Duration::from_secs(60);
 const MODELS_TIMEOUT: Duration = Duration::from_secs(25);
 const MAX_ERROR_BODY: usize = 1 << 20;
@@ -24,6 +27,7 @@ const MAX_MODELS_BODY: usize = 4 << 20;
 pub enum PooledError {
     LoginRequired,
     Network(String),
+    RiskBlocked,
 }
 
 impl PooledError {
@@ -33,6 +37,7 @@ impl PooledError {
                 "账号池为空或全部失效，请先在控制台扫码登录希沃账号".to_string()
             }
             PooledError::Network(e) => e.clone(),
+            PooledError::RiskBlocked => "上游风控 11140 已触发，本机所有账号已暂停派发".to_string(),
         }
     }
 }
@@ -49,6 +54,7 @@ impl std::error::Error for PooledError {}
 #[derive(Debug, Clone)]
 pub enum ModelsError {
     LoginRequired,
+    RiskBlocked,
     Http { status: u16, message: String },
     Other(String),
 }
@@ -59,6 +65,7 @@ impl std::fmt::Display for ModelsError {
             ModelsError::LoginRequired => {
                 f.write_str("账号池为空或全部失效，请先在控制台扫码登录希沃账号")
             }
+            ModelsError::RiskBlocked => f.write_str("上游风控 11140 已触发，本机所有账号已暂停派发"),
             ModelsError::Http { message, .. } => f.write_str(message),
             ModelsError::Other(message) => f.write_str(message),
         }
@@ -109,18 +116,26 @@ pub struct UpstreamClient {
     store: Arc<AccountStore>,
     http: reqwest::Client,
     models: Mutex<Option<CachedModels>>,
+    guard: Arc<RiskGuard>,
 }
 
 impl UpstreamClient {
     pub fn new(cfg: Config, store: Arc<AccountStore>) -> Result<Self, String> {
         let http = crate::build_http_client()?;
+        let guard = Arc::new(RiskGuard::open(&cfg.data_dir, &cfg.guard_file, cfg.risk_cooldown_ms));
         Ok(Self {
             cfg,
             store,
             http,
             models: Mutex::new(None),
+            guard,
         })
     }
+
+    pub fn risk_guard(&self) -> Arc<RiskGuard> {
+        self.guard.clone()
+    }
+
 
     fn lock_models(&self) -> MutexGuard<'_, Option<CachedModels>> {
         self.models.lock().unwrap_or_else(|e| e.into_inner())
@@ -139,9 +154,12 @@ impl UpstreamClient {
         stream: bool,
     ) -> Result<Response, reqwest::Error> {
         let url = join_url(&self.cfg.upstream_base, pathname);
+        let mut headers = reqwest::header::HeaderMap::new();
+        attribution::apply(&mut headers, &self.cfg.client_version);
         let mut req = self
             .http
             .request(method, &url)
+            .headers(headers)
             .header(
                 COOKIE,
                 format!(
@@ -150,7 +168,6 @@ impl UpstreamClient {
                 ),
             )
             .header("x-auth-app", self.cfg.gateway_app_code.as_str())
-            .header(USER_AGENT, DESKTOP_USER_AGENT)
             .header(
                 ACCEPT,
                 if stream {
@@ -159,14 +176,19 @@ impl UpstreamClient {
                     "application/json"
                 },
             );
+        if !DESKTOP_USER_AGENT.is_empty() {
+            req = req.header(USER_AGENT, DESKTOP_USER_AGENT);
+        }
         if let Some(bytes) = body {
             req = req.header(CONTENT_TYPE, "application/json").body(bytes.to_vec());
         }
         req.send().await
     }
 
-    /// 按 LRU 顺序尝试账号：401/403 标 invalid，429 标 limited，其余状态标 ok 并返回响应。
-    /// 网络错误立即返回，不再尝试其它账号（与 Go 一致）。
+    /// Pooled upstream request with 11140 global circuit breaker.
+    ///
+    /// Risk guard is checked BEFORE any account selection. On 403 + 11140 the
+    /// entire device stops all upstream traffic; no account rotation, no retry.
     pub async fn do_pooled(
         &self,
         method: Method,
@@ -174,12 +196,18 @@ impl UpstreamClient {
         body: Option<&[u8]>,
         stream: bool,
     ) -> Result<PooledResult, PooledError> {
+        if self.guard.is_blocked() {
+            return Err(PooledError::RiskBlocked);
+        }
         let picked = self.store.pick();
         if picked.is_empty() {
             return Err(PooledError::LoginRequired);
         }
         let mut last: Option<PooledResult> = None;
         for account in picked {
+            if self.guard.is_blocked() {
+                return Err(PooledError::RiskBlocked);
+            }
             let mut resp = match self
                 .do_request(&account, method.clone(), pathname, body, stream)
                 .await
@@ -188,24 +216,54 @@ impl UpstreamClient {
                 Err(e) => return Err(PooledError::Network(e.to_string())),
             };
             let status = resp.status();
-            if status == StatusCode::UNAUTHORIZED
-                || status == StatusCode::FORBIDDEN
-                || status == StatusCode::TOO_MANY_REQUESTS
-            {
+            if status == StatusCode::FORBIDDEN {
+                let text = read_limited(&mut resp, MAX_ERROR_BODY).await.unwrap_or_default();
+                let body_text = String::from_utf8_lossy(&text).into_owned();
+                if is_risk_banned(status.as_u16(), &body_text) {
+                    let _ = self.guard.trip(&body_text);
+                    return Err(PooledError::RiskBlocked);
+                }
+                let message = format!("HTTP {}", status.as_u16());
+                if self.cfg.pool_failover {
+                    let _ = self.store.mark_invalid(&account.id, &message);
+                    last = Some(PooledResult {
+                        status,
+                        response: None,
+                        account,
+                        body_text,
+                    });
+                    continue;
+                }
+                return Ok(PooledResult {
+                    status,
+                    response: None,
+                    account,
+                    body_text,
+                });
+            }
+            if status == StatusCode::UNAUTHORIZED || status == StatusCode::TOO_MANY_REQUESTS {
                 let text = read_limited(&mut resp, MAX_ERROR_BODY).await.unwrap_or_default();
                 let message = format!("HTTP {}", status.as_u16());
-                let _ = if status == StatusCode::TOO_MANY_REQUESTS {
-                    self.store.mark_limited(&account.id, &message)
-                } else {
-                    self.store.mark_invalid(&account.id, &message)
-                };
-                last = Some(PooledResult {
+                if self.cfg.pool_failover {
+                    let _ = if status == StatusCode::TOO_MANY_REQUESTS {
+                        self.store.mark_limited(&account.id, &message)
+                    } else {
+                        self.store.mark_invalid(&account.id, &message)
+                    };
+                    last = Some(PooledResult {
+                        status,
+                        response: None,
+                        account,
+                        body_text: String::from_utf8_lossy(&text).into_owned(),
+                    });
+                    continue;
+                }
+                return Ok(PooledResult {
                     status,
                     response: None,
                     account,
                     body_text: String::from_utf8_lossy(&text).into_owned(),
                 });
-                continue;
             }
             let _ = self.store.mark_used(&account.id);
             return Ok(PooledResult {
@@ -261,6 +319,7 @@ impl UpstreamClient {
                 return self.models_fallback(ModelsError::Other("获取模型列表超时".to_string()))
             }
             Ok(Err(PooledError::LoginRequired)) => return Err(ModelsError::LoginRequired),
+            Ok(Err(PooledError::RiskBlocked)) => return Err(ModelsError::RiskBlocked),
             Ok(Err(PooledError::Network(e))) => {
                 return self.models_fallback(ModelsError::Other(e))
             }

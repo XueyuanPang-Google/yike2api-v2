@@ -12,7 +12,9 @@ pub const DEFAULT_IDENTITY_ORIGIN: &str = "https://id.seewo.com";
 pub const DEFAULT_SERVICE_ORIGIN: &str = "https://edu.seewo.com";
 pub const DEFAULT_AUTH_APP_CODE: &str = "seewo-easywork";
 pub const DEFAULT_GATEWAY_APP_CODE: &str = "EasiNote5";
-pub const DEFAULT_MODERATION_RETRY: i32 = 2;
+pub const DEFAULT_MODERATION_RETRY: i32 = 0;
+pub const DEFAULT_CLIENT_VERSION: &str = "1.0.4.4243";
+pub const DEFAULT_RISK_COOLDOWN_MS: u64 = 2 * 60 * 60 * 1000;
 
 /// 拼接上游地址：去掉 base 末尾的斜杠后接 path，避免出现双斜杠。
 pub fn join_url(base: &str, path: &str) -> String {
@@ -35,6 +37,19 @@ pub struct Config {
     pub auth_app_code: String,
     pub gateway_app_code: String,
     pub moderation_retry: i32,
+    pub client_version: String,
+    pub pool_failover: bool,
+    pub risk_cooldown_ms: u64,
+    pub risk_reset: bool,
+    pub admin_token: String,
+    pub guard_file: String,
+    pub update_check_on_start: bool,
+    pub update_poll_interval_sec: u64,
+    pub update_timeout_sec: u64,
+    pub update_api: String,
+    pub update_app_key: String,
+    pub update_app_name: String,
+    pub update_platform: String,
 }
 
 impl Default for Config {
@@ -52,6 +67,19 @@ impl Default for Config {
             auth_app_code: DEFAULT_AUTH_APP_CODE.to_string(),
             gateway_app_code: DEFAULT_GATEWAY_APP_CODE.to_string(),
             moderation_retry: DEFAULT_MODERATION_RETRY,
+            client_version: DEFAULT_CLIENT_VERSION.to_string(),
+            pool_failover: false,
+            risk_cooldown_ms: DEFAULT_RISK_COOLDOWN_MS,
+            risk_reset: false,
+            admin_token: String::new(),
+            guard_file: String::new(),
+            update_check_on_start: true,
+            update_poll_interval_sec: 3600,
+            update_timeout_sec: 5,
+            update_api: "https://myou.cvte.com/api/v1/update".to_string(),
+            update_app_key: "0cf4a7bc256e4b0aa38838c7bb6f26c6".to_string(),
+            update_app_name: "Yike".to_string(),
+            update_platform: "windows_app".to_string(),
         }
     }
 }
@@ -125,6 +153,41 @@ impl Config {
             if let Ok(n) = v.parse::<i32>() {
                 cfg.moderation_retry = n;
             }
+        }
+        if let Some(v) = env_non_empty("YIKE_CLIENT_VERSION") {
+            cfg.client_version = v;
+        }
+        if let Some(v) = env_non_empty("YIKE_POOL_FAILOVER") {
+            cfg.pool_failover = matches!(v.as_str(), "1" | "true" | "TRUE" | "yes");
+        }
+        if let Some(v) = env_non_empty("YIKE_RISK_COOLDOWN_MS") {
+            if let Ok(n) = v.parse::<u64>() {
+                cfg.risk_cooldown_ms = n;
+            }
+        }
+        if let Some(v) = env_non_empty("YIKE_RISK_RESET") {
+            cfg.risk_reset = matches!(v.as_str(), "1" | "true" | "TRUE" | "yes");
+        }
+        if let Some(v) = env_non_empty("YIKE_ADMIN_TOKEN") {
+            cfg.admin_token = v;
+        }
+        if let Some(v) = env_non_empty("YIKE_GUARD_FILE") {
+            cfg.guard_file = v;
+        }
+        if let Some(v) = env_non_empty("YIKE_UPDATE_CHECK_ON_START") {
+            cfg.update_check_on_start = matches!(v.as_str(), "1" | "true" | "TRUE" | "yes");
+        }
+        if let Some(v) = env_non_empty("YIKE_UPDATE_POLL_INTERVAL_SEC") {
+            if let Ok(n) = v.parse::<u64>() { cfg.update_poll_interval_sec = n; }
+        }
+        if let Some(v) = env_non_empty("YIKE_UPDATE_TIMEOUT_SEC") {
+            if let Ok(n) = v.parse::<u64>() { cfg.update_timeout_sec = n; }
+        }
+        if let Some(v) = env_non_empty("YIKE_UPDATE_API") {
+            cfg.update_api = v;
+        }
+        if let Some(v) = env_non_empty("YIKE_UPDATE_APP_KEY") {
+            cfg.update_app_key = v;
         }
         cfg.normalize()
     }
@@ -218,6 +281,51 @@ impl Config {
                 cfg.moderation_retry = expect_i32(v, "moderationRetry")?;
             }
         }
+        if let Some(v) = get_ci(&map, "clientVersion") {
+            if !v.is_null() {
+                cfg.client_version = expect_string(v, "clientVersion")?;
+            }
+        }
+        if let Some(v) = get_ci(&map, "poolFailover") {
+            if !v.is_null() {
+                cfg.pool_failover = v.as_bool().ok_or_else(|| "配置字段 poolFailover 必须是布尔值".to_string())?;
+            }
+        }
+        if let Some(v) = get_ci(&map, "riskCooldownMs") {
+            if !v.is_null() {
+                cfg.risk_cooldown_ms = v.as_u64().ok_or_else(|| "配置字段 riskCooldownMs 必须是非负整数".to_string())?;
+            }
+        }
+        if let Some(v) = get_ci(&map, "riskReset") {
+            if !v.is_null() {
+                cfg.risk_reset = v.as_bool().ok_or_else(|| "配置字段 riskReset 必须是布尔值".to_string())?;
+            }
+        }
+        if let Some(v) = get_ci(&map, "adminToken") {
+            if !v.is_null() {
+                cfg.admin_token = expect_string(v, "adminToken")?;
+            }
+        }
+        if let Some(v) = get_ci(&map, "guardFile") {
+            if !v.is_null() {
+                cfg.guard_file = expect_string(v, "guardFile")?;
+            }
+        }
+        if let Some(v) = get_ci(&map, "updateCheckOnStart") {
+            if !v.is_null() { cfg.update_check_on_start = v.as_bool().ok_or_else(|| "配置字段 updateCheckOnStart 必须是布尔值".to_string())?; }
+        }
+        if let Some(v) = get_ci(&map, "updatePollIntervalSec") {
+            if !v.is_null() { cfg.update_poll_interval_sec = v.as_u64().ok_or_else(|| "配置字段 updatePollIntervalSec 必须是非负整数".to_string())?; }
+        }
+        if let Some(v) = get_ci(&map, "updateTimeoutSec") {
+            if !v.is_null() { cfg.update_timeout_sec = v.as_u64().ok_or_else(|| "配置字段 updateTimeoutSec 必须是非负整数".to_string())?; }
+        }
+        if let Some(v) = get_ci(&map, "updateApi") {
+            if !v.is_null() { cfg.update_api = expect_string(v, "updateApi")?; }
+        }
+        if let Some(v) = get_ci(&map, "updateAppKey") {
+            if !v.is_null() { cfg.update_app_key = expect_string(v, "updateAppKey")?; }
+        }
         Ok(cfg.normalize())
     }
 
@@ -260,6 +368,15 @@ impl Config {
         if self.moderation_retry > 3 {
             self.moderation_retry = 3;
         }
+        if self.client_version.trim().is_empty() {
+            self.client_version = DEFAULT_CLIENT_VERSION.to_string();
+        } else {
+            self.client_version = self.client_version.trim().to_string();
+        }
+        self.admin_token = self.admin_token.trim().to_string();
+        self.guard_file = self.guard_file.trim().to_string();
+        if self.update_poll_interval_sec < 30 { self.update_poll_interval_sec = 3600; }
+        if self.update_timeout_sec == 0 || self.update_timeout_sec > 30 { self.update_timeout_sec = 5; }
         self
     }
 
@@ -275,6 +392,14 @@ impl Config {
 
     pub fn is_local_host(&self) -> bool {
         matches!(self.host.as_str(), "127.0.0.1" | "localhost" | "::1" | "[::1]")
+    }
+
+    /// 非本机绑定必须配置 API Key（CLI 与 FFI 共用）。
+    pub fn ensure_bind_safe(&self) -> Result<(), String> {
+        if !self.is_local_host() && self.api_key.is_empty() && self.api_keys.is_empty() {
+            return Err("拒绝启动：绑定到非本机地址时必须设置 YIKE_API_KEY 或 YIKE_API_KEYS，避免账号被局域网内其他人使用。".to_string());
+        }
+        Ok(())
     }
 }
 
@@ -293,7 +418,16 @@ mod tests {
         assert_eq!(cfg.service_origin, "https://edu.seewo.com");
         assert_eq!(cfg.auth_app_code, "seewo-easywork");
         assert_eq!(cfg.gateway_app_code, "EasiNote5");
-        assert_eq!(cfg.moderation_retry, 2);
+        assert_eq!(cfg.moderation_retry, 0);
+        assert_eq!(cfg.client_version, DEFAULT_CLIENT_VERSION);
+        assert!(!cfg.pool_failover);
+        assert_eq!(cfg.risk_cooldown_ms, DEFAULT_RISK_COOLDOWN_MS);
+        assert!(!cfg.risk_reset);
+        assert!(cfg.admin_token.is_empty());
+        assert!(cfg.guard_file.is_empty());
+        assert!(cfg.update_check_on_start);
+        assert_eq!(cfg.update_poll_interval_sec, 3600);
+        assert_eq!(cfg.update_timeout_sec, 5);
         assert_eq!(cfg.addr(), "127.0.0.1:8789");
         assert!(cfg.is_local_host());
         assert!(cfg.api_key.is_empty());
@@ -316,7 +450,7 @@ mod tests {
 
         let cfg = Config::from_json("{\"dataDir\":null,\"moderationRetry\":null}").unwrap();
         assert_eq!(cfg.data_dir, "data");
-        assert_eq!(cfg.moderation_retry, 2);
+        assert_eq!(cfg.moderation_retry, 0);
 
         assert!(Config::from_json("{").is_err());
         assert!(Config::from_json("[1,2]").is_err());

@@ -10,11 +10,142 @@ use yike2api::auth::{save_token, LoginManager};
 use yike2api::config::{Config, DEFAULT_PORT};
 use yike2api::upstream::UpstreamClient;
 
+fn print_json(value: &serde_json::Value) {
+    println!("{}", serde_json::to_string(value).unwrap_or_else(|_| "{}".to_string()));
+}
+
+fn cmd_brake(cfg: &Config, args: &[String]) -> i32 {
+    // 机器可读输出：AI agent 可直接解析 stdout；写操作需 --yes 确认。
+    let guard = match yike2api::risk_guard::RiskGuard::open(&cfg.data_dir, &cfg.guard_file, cfg.risk_cooldown_ms) {
+        g => g,
+    };
+    let sub = args.first().map(|s| s.as_str()).unwrap_or("status");
+    let has_yes = args.iter().any(|a| a == "--yes");
+    match sub {
+        "status" => {
+            print_json(&guard.state());
+            0
+        }
+        "engage" => {
+            if !has_yes {
+                print_json(&serde_json::json!({ "ok": false, "error": "confirmation_required", "hint": "append --yes" }));
+                return 2;
+            }
+            if guard.is_blocked() {
+                print_json(&guard.state());
+                return 0;
+            }
+            let reason = args.get(1).filter(|s| !s.starts_with("--")).cloned().unwrap_or_else(|| "manual brake".to_string());
+            match guard.trip_manual(&reason) {
+                Ok(()) => { print_json(&guard.state()); 0 }
+                Err(e) => { print_json(&serde_json::json!({ "ok": false, "error": e })); 1 }
+            }
+        }
+        "reset" => {
+            if !has_yes {
+                print_json(&serde_json::json!({ "ok": false, "error": "confirmation_required", "hint": "append --yes" }));
+                return 2;
+            }
+            match guard.reset() {
+                Ok(()) => { print_json(&guard.state()); 0 }
+                Err(e) => { print_json(&serde_json::json!({ "ok": false, "error": e })); 1 }
+            }
+        }
+        other => {
+            print_json(&serde_json::json!({ "ok": false, "error": "unknown_subcommand", "subcommand": other, "usage": "brake status|engage [reason] --yes|reset --yes" }));
+            2
+        }
+    }
+}
+
+fn cmd_readonly(cfg: &Config, command: &str, args: &[String]) -> i32 {
+    let guard = yike2api::risk_guard::RiskGuard::open(&cfg.data_dir, &cfg.guard_file, cfg.risk_cooldown_ms);
+    let store = match AccountStore::open(&cfg.data_dir) {
+        Ok(s) => s,
+        Err(e) => { print_json(&serde_json::json!({ "ok": false, "error": e })); return 1; }
+    };
+    match command {
+        "version" => {
+            print_json(&serde_json::json!({ "name": "yike2api-v2", "version": yike2api::VERSION, "core": "rust" }));
+            0
+        }
+        "doctor" => {
+            let bind_safe = cfg.ensure_bind_safe().is_ok();
+            let guard_state = guard.state();
+            print_json(&serde_json::json!({
+                "ok": bind_safe,
+                "bindSafe": bind_safe,
+                "dataDir": cfg.data_dir,
+                "guardFile": if cfg.guard_file.is_empty() { format!("{}/risk-guard.json", cfg.data_dir) } else { cfg.guard_file.clone() },
+                "blocked": guard_state["blocked"],
+                "adminTokenConfigured": !cfg.admin_token.is_empty(),
+                "apiKeyConfigured": !cfg.api_key.is_empty() || !cfg.api_keys.is_empty(),
+                "accountCount": store.list().len(),
+                "clientVersion": cfg.client_version,
+                "moderationRetry": cfg.moderation_retry,
+                "poolFailover": cfg.pool_failover,
+                "riskCooldownMs": cfg.risk_cooldown_ms,
+            }));
+            if bind_safe { 0 } else { 2 }
+        }
+        "config" => {
+            let sub = args.first().map(|s| s.as_str()).unwrap_or("show");
+            match sub {
+                "show" => {
+                    print_json(&serde_json::json!({
+                        "dataDir": cfg.data_dir, "host": cfg.host, "port": cfg.port,
+                        "apiKeyConfigured": !cfg.api_key.is_empty(), "apiKeyCount": cfg.api_keys.len(),
+                        "adminTokenConfigured": !cfg.admin_token.is_empty(), "guardFile": cfg.guard_file,
+                        "defaultModel": cfg.default_model, "upstreamBase": cfg.upstream_base,
+                        "identityOrigin": cfg.identity_origin, "serviceOrigin": cfg.service_origin,
+                        "clientVersion": cfg.client_version, "moderationRetry": cfg.moderation_retry,
+                        "poolFailover": cfg.pool_failover, "riskCooldownMs": cfg.risk_cooldown_ms,
+                        "riskReset": cfg.risk_reset,
+                    }));
+                    0
+                }
+                "validate" => {
+                    let bind_safe = cfg.ensure_bind_safe().is_ok();
+                    let errs: Vec<&str> = if bind_safe { vec![] } else { vec!["non-loopback host without API key"] };
+                    print_json(&serde_json::json!({ "ok": bind_safe, "errors": errs }));
+                    if bind_safe { 0 } else { 2 }
+                }
+                other => { print_json(&serde_json::json!({ "ok": false, "error": "unknown_subcommand", "subcommand": other, "usage": "config show|validate" })); 2 }
+            }
+        }
+        "accounts" => {
+            let sub = args.first().map(|s| s.as_str()).unwrap_or("list");
+            match sub {
+                "list" => { print_json(&serde_json::json!({ "accounts": store.list() })); 0 }
+                "count" => { print_json(&serde_json::json!({ "count": store.list().len(), "enabled": store.count_enabled() })); 0 }
+                other => { print_json(&serde_json::json!({ "ok": false, "error": "unknown_subcommand", "subcommand": other, "usage": "accounts list|count" })); 2 }
+            }
+        }
+        "risk-status" => { print_json(&guard.state()); 0 },
+        "update-status" => { print_json(&yike2api::updater::load_state(cfg)); 0 }
+        "explain-code" => {
+            let code = args.first().map(|s| s.as_str()).unwrap_or("");
+            let desc = match code {
+                "11140" => "上游风控：账号存在异常行为，已被限制使用；核心会全局熔断，禁止换号和重试".to_string(),
+                "yike_risk_blocked" => "本核心已熔断/急停，所有上游请求已暂停；需手动 reset".to_string(),
+                "yike_login_required" => "账号池为空或全部失效，请扫码登录".to_string(),
+                "yike_token_invalid" => "上游 401/403 登录状态无效，请重新扫码登录".to_string(),
+                "yike_rate_limited" => "上游 429 限流或额度不足".to_string(),
+                "admin_auth_required" => "管理面凭据无效，请检查 X-Yike-Admin".to_string(),
+                "invalid_api_key" => "/v1/* 本地 API Key 无效".to_string(),
+                _ => "未知错误码".to_string(),
+            };
+            print_json(&serde_json::json!({ "code": code, "description": desc }));
+            0
+        }
+        _ => { print_json(&serde_json::json!({ "ok": false, "error": "unknown_command", "command": command })); 2 }
+    }
+}
 fn usage() {
     println!(
         "yike2api-v2 - 希沃一刻 OpenAI 兼容网关\n\n\
 用法:\n  yike2api serve              启动网关（默认 http://127.0.0.1:{p}）\n  yike2api login              终端扫码登录希沃账号\n  yike2api status             查看登录状态\n  yike2api models             列出可用模型\n  yike2api token <token>      手动保存 token\n  yike2api logout             清除本地账号池\n\n\
-环境变量:\n  YIKE_DATA_DIR=...           数据目录（默认 ./data）\n  HOST=127.0.0.1              监听地址\n  PORT={p}                     监听端口\n  YIKE_API_KEY=sk-xxx         /v1/* 的本地 Bearer 鉴权（单 Key）\n  YIKE_API_KEYS=sk-a,sk-b     多 Key 鉴权，任一匹配即通过\n  YIKE_MODEL=xxx              默认模型\n  YIKE_UPSTREAM=...           覆盖上游地址\n  YIKE_MODERATION_RETRY=2     安全拒答自动重试次数（0 关闭）\n",
+环境变量:\n  YIKE_DATA_DIR=...           数据目录（默认 ./data）\n  HOST=127.0.0.1              监听地址\n  PORT={p}                     监听端口\n  YIKE_API_KEY=sk-xxx         /v1/* 的本地 Bearer 鉴权（单 Key）\n  YIKE_API_KEYS=sk-a,sk-b     多 Key 鉴权，任一匹配即通过\n  YIKE_MODEL=xxx              默认模型\n  YIKE_UPSTREAM=...           覆盖上游地址\n  YIKE_MODERATION_RETRY=0     安全拒答自动重试次数（默认 0 关闭）\n  YIKE_CLIENT_VERSION=...     客户端版本契约（默认 1.0.4.4243）\n  YIKE_POOL_FAILOVER=0        是否允许失败换号（默认关闭）\n  YIKE_GUARD_FILE=...         熔断/急停持久文件路径\n  YIKE_ADMIN_TOKEN=...        管理面凭据（X-Yike-Admin）\n  YIKE_UPDATE_CHECK_ON_START=1 启动时检查官方客户端版本\n  YIKE_UPDATE_POLL_INTERVAL_SEC=3600 后台轮询间隔（秒）\n  YIKE_UPDATE_TIMEOUT_SEC=5   更新探测超时（秒）\n",
         p = DEFAULT_PORT
     );
 }
@@ -36,6 +167,8 @@ fn main() {
             }
         },
         "logout" => cmd_logout(&cfg),
+        "brake" => cmd_brake(&cfg, &args[1..]),
+        "version" | "doctor" | "config" | "accounts" | "risk-status" | "update-status" | "explain-code" => cmd_readonly(&cfg, command, &args[1..]),
         "help" | "--help" | "-h" => {
             usage();
             0
@@ -60,8 +193,8 @@ fn open_store(cfg: &Config) -> Result<AccountStore, i32> {
 }
 
 fn cmd_serve(cfg: &Config) -> i32 {
-    if !cfg.is_local_host() && cfg.api_key.is_empty() && cfg.api_keys.is_empty() {
-        eprintln!("拒绝启动：绑定到非本机地址时必须设置 YIKE_API_KEY 或 YIKE_API_KEYS，避免账号被局域网内其他人使用。");
+    if let Err(err) = cfg.ensure_bind_safe() {
+        eprintln!("{err}");
         return 1;
     }
     let cfg_json = match serde_json::to_string(cfg) {

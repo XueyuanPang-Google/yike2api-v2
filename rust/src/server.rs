@@ -28,6 +28,7 @@ use crate::moderation::{
     is_moderation_result_responses, moderation_retry_count, recovery_text,
 };
 use crate::sse::{inspect_initial_stream, InitialKind};
+use crate::risk_guard::blocked_message;
 use crate::upstream::{read_limited, ModelsError, PooledError, UpstreamClient};
 
 pub const VERSION: &str = "0.2.0";
@@ -91,6 +92,7 @@ impl AppState {
             "defaultModel": default_model,
             "upstream": self.cfg.upstream_base,
             "uptimeSeconds": self.started.elapsed().as_secs(),
+            "riskGuard": self.upstream.risk_guard().state(),
             "version": VERSION,
         })
     }
@@ -102,6 +104,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/", get(handle_root))
         .route("/health", get(handle_health))
         .route("/api/status", get(handle_status))
+        .route("/api/risk-guard", get(handle_risk_guard))
+        .route("/api/risk-guard/reset", post(handle_risk_guard_reset))
         .route("/api/models", get(handle_models))
         .route("/api/login", post(handle_login_start))
         .route(
@@ -191,12 +195,23 @@ async fn cors_and_auth(
     // 与 Go 一致：OPTIONS 直接 204，不鉴权。
     if req.method() == Method::OPTIONS {
         let mut res = StatusCode::NO_CONTENT.into_response();
-        apply_cors(res.headers_mut());
+        if req.uri().path().starts_with("/v1/") {
+            apply_cors(res.headers_mut());
+        }
         return res;
     }
     let method = req.method().clone();
     let path = req.uri().path().to_string();
     let is_v1 = path.starts_with("/v1/");
+    let is_admin = path == "/health" || path == "/" || path.starts_with("/api/");
+    if is_admin && !admin_authorized(&state, &req) {
+        return openai_error(
+            StatusCode::UNAUTHORIZED.as_u16(),
+            "管理凭据无效，请检查 X-Yike-Admin 头",
+            "admin_auth_required",
+            "authentication_error",
+        );
+    }
     if is_v1 && !authorized(&state, &req) {
         let mut res = openai_error(
             StatusCode::UNAUTHORIZED.as_u16(),
@@ -209,7 +224,9 @@ async fn cors_and_auth(
     }
     let started = Instant::now();
     let mut res = next.run(req).await;
-    apply_cors(res.headers_mut());
+    if is_v1 {
+        apply_cors(res.headers_mut());
+    }
     if is_v1 {
         eprintln!(
             "[yike2api] {} {} {}ms",
@@ -326,6 +343,13 @@ fn query_get(query: Option<&str>, key: &str) -> Option<String> {
 
 /// 上游非 2xx 错误映射，与 Go mapUpstreamError 一致。
 fn map_upstream_error(status: u16, text: &str) -> (u16, String, String) {
+    if crate::risk_guard::is_risk_banned(status, text) {
+        return (
+            403,
+            "上游风控 11140 已触发，本机所有账号已暂停派发；请停止换号重试并等待解封后手动 reset".to_string(),
+            "yike_risk_blocked".to_string(),
+        );
+    }
     let mut detail = text.trim().to_string();
     if let Ok(Value::Object(parsed)) = serde_json::from_str::<Value>(text) {
         if let Some(error_value) = parsed.get("error") {
@@ -407,6 +431,55 @@ async fn handle_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -
     json_response(200, &state.status_value(Some(&host_of(&headers))))
 }
 
+fn admin_authorized(state: &AppState, req: &Request) -> bool {
+    if state.cfg.admin_token.is_empty() && state.cfg.is_local_host() {
+        return true;
+    }
+    let token = state.cfg.admin_token.as_bytes();
+    if token.is_empty() {
+        return false;
+    }
+    let provided = req
+        .headers()
+        .get("x-yike-admin")
+        .and_then(|v| v.to_str().ok())
+        .or_else(|| {
+            req.headers()
+                .get(AUTHORIZATION)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.strip_prefix("Bearer "))
+        })
+        .unwrap_or("")
+        .as_bytes();
+    constant_time_eq(provided, token)
+}
+
+async fn handle_risk_guard(State(state): State<Arc<AppState>>, req: Request) -> Response {
+    if !admin_authorized(&state, &req) {
+        return openai_error(401, "管理凭据无效", "admin_auth_required", "authentication_error");
+    }
+    json_response(200, &state.upstream.risk_guard().state())
+}
+
+async fn handle_risk_guard_reset(State(state): State<Arc<AppState>>, req: Request) -> Response {
+    if !admin_authorized(&state, &req) {
+        return openai_error(401, "管理凭据无效", "admin_auth_required", "authentication_error");
+    }
+    if let Err(e) = state.upstream.risk_guard().reset() {
+        return plain_error(500, &format!("清除风控熔断失败：{e}"));
+    }
+    json_response(200, &json!({ "ok": true }))
+}
+
+fn risk_blocked_response(state: &AppState) -> Response {
+    openai_error(
+        403,
+        &blocked_message(&state.upstream.risk_guard().state()),
+        "yike_risk_blocked",
+        "api_error",
+    )
+}
+
 async fn handle_models(State(state): State<Arc<AppState>>, uri: Uri) -> Response {
     let refresh = query_get(uri.query(), "refresh")
         .map(|v| v == "1")
@@ -419,6 +492,7 @@ async fn handle_models(State(state): State<Arc<AppState>>, uri: Uri) -> Response
             "yike_login_required",
             "authentication_error",
         ),
+        Err(ModelsError::RiskBlocked) => risk_blocked_response(&state),
         Err(ModelsError::Http { status, .. }) if status == 401 || status == 403 => openai_error(
             401,
             "希沃登录状态无效或已过期，请重新扫码登录",
@@ -474,6 +548,9 @@ async fn handle_v1_model(
 }
 
 async fn handle_login_start(State(state): State<Arc<AppState>>) -> Response {
+    if state.upstream.risk_guard().is_blocked() {
+        return risk_blocked_response(&state);
+    }
     match state.login.clone().start().await {
         Ok(view) => json_response(200, &json_value(&view)),
         Err(e) => plain_error(502, &format!("创建登录二维码失败：{e}")),
@@ -532,6 +609,9 @@ async fn handle_verify(State(state): State<Arc<AppState>>) -> Response {
 }
 
 async fn handle_token(State(state): State<Arc<AppState>>, req: Request) -> Response {
+    if state.upstream.risk_guard().is_blocked() {
+        return risk_blocked_response(&state);
+    }
     let raw = match to_bytes(req.into_body(), TOKEN_BODY_LIMIT).await {
         Ok(raw) => raw,
         Err(_) => return plain_error(400, "请求体必须是 {\"token\":\"...\"}"),
@@ -725,6 +805,7 @@ async fn proxy(
                     "authentication_error",
                 )
             }
+            Err(PooledError::RiskBlocked) => return risk_blocked_response(&state),
             Err(PooledError::Network(e)) => {
                 return openai_error(
                     502,
@@ -763,7 +844,7 @@ async fn proxy(
             return openai_error(out_status, &message, &code, typ);
         }
 
-        let Some(mut resp) = result.response else {
+        let Some(resp) = result.response else {
             return openai_error(
                 502,
                 "希沃模型网关调用失败：上游响应为空",
@@ -1271,16 +1352,10 @@ mod tests {
         let gw = spawn_gateway(cfg, store).await;
         let client = reqwest::Client::new();
 
-        // /health 不走鉴权
+        // /health 不走鉴权，但不应给管理面开放 CORS
         let health = client.get(format!("{gw}/health")).send().await.unwrap();
         assert_eq!(health.status(), reqwest::StatusCode::OK);
-        assert_eq!(
-            health
-                .headers()
-                .get("access-control-allow-origin")
-                .and_then(|v| v.to_str().ok()),
-            Some("*")
-        );
+        assert!(health.headers().get("access-control-allow-origin").is_none());
         let payload: Value = health.json().await.unwrap();
         assert_eq!(payload["status"], "ok");
         assert_eq!(payload["loggedIn"], false);
@@ -1294,6 +1369,7 @@ mod tests {
         assert_eq!(payload["baseUrl"], format!("{gw}/v1"));
         assert!(payload["uptimeSeconds"].is_u64());
         assert!(payload.get("running").is_none());
+        assert_eq!(payload["riskGuard"]["blocked"], false);
 
         // /v1/* 无 key -> 401
         let resp = client
@@ -1369,6 +1445,47 @@ mod tests {
             .unwrap();
         assert_eq!(status["apiKeyConfigured"], true);
         assert!(status.get("status").is_none());
+    }
+
+    #[tokio::test]
+    async fn risk_guard_blocks_and_requires_admin_reset() {
+        let mut cfg = Config::default();
+        cfg.data_dir = temp_dir("risk-guard");
+        cfg.admin_token = "admin-secret".to_string();
+        let store = Arc::new(AccountStore::open(&cfg.data_dir).unwrap());
+        let gw = spawn_gateway(cfg.clone(), store).await;
+        let client = reqwest::Client::new();
+
+        let guard = client.get(format!("{gw}/api/risk-guard")).send().await.unwrap();
+        assert_eq!(guard.status(), reqwest::StatusCode::UNAUTHORIZED);
+        let guard = client
+            .get(format!("{gw}/api/risk-guard"))
+            .header("X-Yike-Admin", "admin-secret")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(guard.status(), reqwest::StatusCode::OK);
+        let state: Value = guard.json().await.unwrap();
+        assert_eq!(state["blocked"], false);
+
+        // 模拟 11140 命中后持久化熔断状态
+        let risk = crate::risk_guard::RiskGuard::open(&cfg.data_dir, &cfg.guard_file, cfg.risk_cooldown_ms);
+        risk.trip("11140").unwrap();
+        assert!(risk.is_blocked());
+
+        // 无 admin token 不能 reset
+        let reset = client.post(format!("{gw}/api/risk-guard/reset")).send().await.unwrap();
+        assert_eq!(reset.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        // 带 admin token 可以 reset
+        let reset = client
+            .post(format!("{gw}/api/risk-guard/reset"))
+            .header("X-Yike-Admin", "admin-secret")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(reset.status(), reqwest::StatusCode::OK);
+        assert!(!crate::risk_guard::RiskGuard::open(&cfg.data_dir, &cfg.guard_file, cfg.risk_cooldown_ms).is_blocked());
     }
 
     #[tokio::test]
