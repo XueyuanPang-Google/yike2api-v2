@@ -210,7 +210,13 @@ fn write_accounts_file(file: &Path, accounts: &[Account]) -> Result<(), String> 
     body.push(b'\n');
     let tmp = PathBuf::from(format!("{}.{}.tmp", file.display(), now_nanos()));
     if let Err(e) = fs::write(&tmp, &body) {
-        return Err(format!("写入账号池失败：{e}"));
+        let _ = fs::remove_file(&tmp);
+        let hint = if e.kind() == std::io::ErrorKind::PermissionDenied {
+            "。请确认程序不在低完整性/只读目录中运行，且当前用户可写该数据目录"
+        } else {
+            ""
+        };
+        return Err(format!("写入账号池失败（{}）：{e}{hint}", tmp.display()));
     }
     #[cfg(unix)]
     {
@@ -219,7 +225,7 @@ fn write_accounts_file(file: &Path, accounts: &[Account]) -> Result<(), String> 
     }
     if let Err(e) = fs::rename(&tmp, file) {
         let _ = fs::remove_file(&tmp);
-        return Err(format!("保存账号池失败：{e}"));
+        return Err(format!("保存账号池失败（{}）：{e}", file.display()));
     }
     Ok(())
 }
@@ -316,7 +322,8 @@ impl AccountStore {
     pub fn open(data_dir: &str) -> Result<AccountStore, String> {
         let dir = if data_dir.is_empty() { "data" } else { data_dir };
         let dir_path = PathBuf::from(dir);
-        fs::create_dir_all(&dir_path).map_err(|e| e.to_string())?;
+        fs::create_dir_all(&dir_path)
+            .map_err(|e| format!("创建数据目录失败（{}）：{e}", dir_path.display()))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -324,6 +331,16 @@ impl AccountStore {
         }
         let file = dir_path.join("accounts.json");
         let accounts = load_accounts(&dir_path, &file)?;
+        // 启动自检：数据目录不可写时尽早报错，避免登录等操作先更新内存、落盘却静默失败。
+        let probe = dir_path.join(format!(".write-probe-{}", now_nanos()));
+        if let Err(e) = fs::write(&probe, b"ok") {
+            let _ = fs::remove_file(&probe);
+            return Err(format!(
+                "数据目录不可写（{}）：{e}。请确认程序不在低完整性/只读目录中运行，且当前用户可写该数据目录",
+                dir_path.display()
+            ));
+        }
+        let _ = fs::remove_file(&probe);
         Ok(AccountStore {
             dir: dir_path,
             file,
@@ -400,8 +417,12 @@ impl AccountStore {
                     next.created_at = now();
                 }
                 let view = next.public();
+                let prev = accounts[i].clone();
                 accounts[i] = next;
-                self.persist(&accounts)?;
+                if let Err(e) = self.persist(&accounts) {
+                    accounts[i] = prev;
+                    return Err(e);
+                }
                 Ok(view)
             }
             None => {
@@ -418,7 +439,10 @@ impl AccountStore {
                 };
                 let view = next.public();
                 accounts.push(next);
-                self.persist(&accounts)?;
+                if let Err(e) = self.persist(&accounts) {
+                    accounts.pop();
+                    return Err(e);
+                }
                 Ok(view)
             }
         }
@@ -427,6 +451,7 @@ impl AccountStore {
     /// 按 id 修改一个账号并落盘；id 不存在时什么也不做。
     pub fn update<F: FnOnce(&mut Account)>(&self, id: &str, f: F) -> Result<(), String> {
         let mut accounts = self.lock();
+        let snapshot = accounts.clone();
         let mut found = false;
         for acc in accounts.iter_mut() {
             if acc.id == id {
@@ -438,21 +463,35 @@ impl AccountStore {
         if !found {
             return Ok(());
         }
-        self.persist(&accounts)
+        if let Err(e) = self.persist(&accounts) {
+            *accounts = snapshot;
+            return Err(e);
+        }
+        Ok(())
     }
 
     /// 删除一个账号。
     pub fn remove(&self, id: &str) -> Result<(), String> {
         let mut accounts = self.lock();
+        let snapshot = accounts.clone();
         accounts.retain(|a| a.id != id);
-        self.persist(&accounts)
+        if let Err(e) = self.persist(&accounts) {
+            *accounts = snapshot;
+            return Err(e);
+        }
+        Ok(())
     }
 
     /// 清空账号池。
     pub fn clear(&self) -> Result<(), String> {
         let mut accounts = self.lock();
+        let snapshot = accounts.clone();
         accounts.clear();
-        self.persist(&accounts)
+        if let Err(e) = self.persist(&accounts) {
+            *accounts = snapshot;
+            return Err(e);
+        }
+        Ok(())
     }
 
     /// 成功调用上游：status=ok，清空 lastError，记录 lastUsedAt。
@@ -512,6 +551,39 @@ mod tests {
             nick_name: nick.to_string(),
             ..User::default()
         }
+    }
+
+    #[test]
+    fn persist_failure_rolls_back_in_memory_changes() {
+        let dir = temp_dir("rollback");
+        let store = AccountStore::open(dir.to_str().unwrap()).unwrap();
+        let acc = store.upsert("tok-ok", Some(user("u-ok", "K")), "manual").unwrap();
+
+        // 把 accounts.json 替换成同名目录，让 rename 覆盖失败；
+        // 临时文件仍能写入，从而触发“保存账号池失败”并验证内存回滚。
+        fs::remove_file(dir.join("accounts.json")).unwrap();
+        fs::create_dir(dir.join("accounts.json")).unwrap();
+
+        let err = store
+            .upsert("tok-new", Some(user("u-new", "N")), "manual")
+            .unwrap_err();
+        assert!(err.contains("保存账号池失败"), "unexpected error: {err}");
+        assert_eq!(store.list().len(), 1, "新增账号落盘失败必须回滚");
+        assert_eq!(store.list()[0].uid, "u-ok");
+
+        let err = store
+            .update(&acc.id, |a| a.status = "disabled".to_string())
+            .unwrap_err();
+        assert!(err.contains("保存账号池失败"), "unexpected error: {err}");
+        assert_eq!(store.list()[0].status, "ok", "update 落盘失败必须回滚");
+
+        let err = store.remove(&acc.id).unwrap_err();
+        assert!(err.contains("保存账号池失败"), "unexpected error: {err}");
+        assert_eq!(store.list().len(), 1, "remove 落盘失败必须回滚");
+
+        let err = store.clear().unwrap_err();
+        assert!(err.contains("保存账号池失败"), "unexpected error: {err}");
+        assert_eq!(store.list().len(), 1, "clear 落盘失败必须回滚");
     }
 
     #[test]
