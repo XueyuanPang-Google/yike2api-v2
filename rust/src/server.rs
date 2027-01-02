@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use axum::body::{to_bytes, Body};
-use axum::extract::{Path, Request, State};
+use axum::extract::{ConnectInfo, Path, Request, State};
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
     ACCESS_CONTROL_EXPOSE_HEADERS, AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, HOST,
@@ -431,14 +431,34 @@ async fn handle_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -
     json_response(200, &state.status_value(Some(&host_of(&headers))))
 }
 
+fn ip_is_loopback(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => v4.is_loopback(),
+        std::net::IpAddr::V6(v6) => {
+            v6.is_loopback()
+                || v6
+                    .to_ipv4_mapped()
+                    .map(|v4| v4.is_loopback())
+                    .unwrap_or(false)
+        }
+    }
+}
+
+/// 管理面鉴权：配置了 adminToken 时必须带对令牌；未配置时只有回环来源
+/// （或服务本身仅绑定回环）可访问，绑定 0.0.0.0 后局域网来源仍被拒绝。
+fn admin_authorized_for(cfg: &Config, peer_loopback: bool, provided: &str) -> bool {
+    if cfg.admin_token.is_empty() {
+        return cfg.is_local_host() || peer_loopback;
+    }
+    constant_time_eq(provided.as_bytes(), cfg.admin_token.as_bytes())
+}
+
 fn admin_authorized(state: &AppState, req: &Request) -> bool {
-    if state.cfg.admin_token.is_empty() && state.cfg.is_local_host() {
-        return true;
-    }
-    let token = state.cfg.admin_token.as_bytes();
-    if token.is_empty() {
-        return false;
-    }
+    let peer_loopback = req
+        .extensions()
+        .get::<ConnectInfo<std::net::SocketAddr>>()
+        .map(|info| ip_is_loopback(info.0.ip()))
+        .unwrap_or(false);
     let provided = req
         .headers()
         .get("x-yike-admin")
@@ -449,9 +469,8 @@ fn admin_authorized(state: &AppState, req: &Request) -> bool {
                 .and_then(|v| v.to_str().ok())
                 .and_then(|v| v.strip_prefix("Bearer "))
         })
-        .unwrap_or("")
-        .as_bytes();
-    constant_time_eq(provided, token)
+        .unwrap_or("");
+    admin_authorized_for(&state.cfg, peer_loopback, provided)
 }
 
 async fn handle_risk_guard(State(state): State<Arc<AppState>>, req: Request) -> Response {
@@ -984,7 +1003,11 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
-            let _ = axum::serve(listener, app).await;
+            let _ = axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await;
         });
         format!("http://{addr}")
     }
@@ -992,6 +1015,50 @@ mod tests {
     async fn spawn_gateway(cfg: Config, store: Arc<AccountStore>) -> String {
         let state = AppState::new(cfg, store).unwrap();
         spawn(router(state)).await
+    }
+
+    #[tokio::test]
+    async fn admin_surface_allows_loopback_when_bound_to_lan() {
+        let mut cfg = Config::default();
+        cfg.data_dir = temp_dir("lan-admin");
+        cfg.host = "0.0.0.0".to_string();
+        cfg.api_key = "secret".to_string();
+        let store = Arc::new(AccountStore::open(&cfg.data_dir).unwrap());
+        let gw = spawn_gateway(cfg.clone(), store).await;
+        let client = reqwest::Client::new();
+
+        // 绑定 0.0.0.0 后，本机回环（WinUI 的 /health 与 /api/*）仍免 admin token。
+        let health = client.get(format!("{gw}/health")).send().await.unwrap();
+        assert_eq!(health.status(), reqwest::StatusCode::OK);
+        let status = client.get(format!("{gw}/api/status")).send().await.unwrap();
+        assert_eq!(status.status(), reqwest::StatusCode::OK);
+        let root = client.get(format!("{gw}/")).send().await.unwrap();
+        assert_eq!(root.status(), reqwest::StatusCode::OK);
+
+        // 非回环来源在没有 adminToken 时一律拒绝；回环来源放行。
+        assert!(!admin_authorized_for(&cfg, false, ""));
+        assert!(admin_authorized_for(&cfg, true, ""));
+
+        // 配置 adminToken 后，回环来源也必须带对令牌。
+        cfg.admin_token = "admin-secret".to_string();
+        assert!(!admin_authorized_for(&cfg, true, ""));
+        assert!(!admin_authorized_for(&cfg, true, "wrong"));
+        assert!(admin_authorized_for(&cfg, true, "admin-secret"));
+
+        let mut cfg2 = Config::default();
+        cfg2.data_dir = temp_dir("admin-token");
+        cfg2.admin_token = "admin-secret".to_string();
+        let store2 = Arc::new(AccountStore::open(&cfg2.data_dir).unwrap());
+        let gw2 = spawn_gateway(cfg2, store2).await;
+        let denied = client.get(format!("{gw2}/health")).send().await.unwrap();
+        assert_eq!(denied.status(), reqwest::StatusCode::UNAUTHORIZED);
+        let ok = client
+            .get(format!("{gw2}/health"))
+            .header("X-Yike-Admin", "admin-secret")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ok.status(), reqwest::StatusCode::OK);
     }
 
     fn store_with_account(cfg: &Config) -> Arc<AccountStore> {
@@ -1352,7 +1419,7 @@ mod tests {
         let gw = spawn_gateway(cfg, store).await;
         let client = reqwest::Client::new();
 
-        // /health 不走鉴权，但不应给管理面开放 CORS
+        // /health 属管理面（回环来源免 admin token），且不应给管理面开放 CORS
         let health = client.get(format!("{gw}/health")).send().await.unwrap();
         assert_eq!(health.status(), reqwest::StatusCode::OK);
         assert!(health.headers().get("access-control-allow-origin").is_none());

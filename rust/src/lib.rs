@@ -159,7 +159,10 @@ pub fn start(config_json: &str) -> Result<(), String> {
                     tokio::time::sleep(Duration::from_secs(3)).await;
                 };
                 let mut server_fut = Box::pin(async move {
-                    let _ = axum::serve(listener, app)
+                    let _ = axum::serve(
+                        listener,
+                        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                    )
                         .with_graceful_shutdown(graceful)
                         .await;
                 });
